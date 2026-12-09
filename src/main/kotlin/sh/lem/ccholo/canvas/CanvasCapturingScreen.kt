@@ -1,8 +1,11 @@
 package sh.lem.ccholo.canvas
 
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.input.CharacterEvent
+import net.minecraft.client.input.KeyEvent
+import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW.*
 import sh.lem.ccholo.CCHolo.MOD_ID
@@ -22,7 +25,7 @@ import java.util.*
 private const val DRAG_INTERVAL_MS = 50
 private const val MOVE_INTERVAL_MS = 50
 
-class CanvasCapturingScreen: Screen(Component.translatable(
+class CanvasCapturingScreen : Screen(Component.translatable(
   if (hidingMouse) {
     "gui.${MOD_ID}.canvas.capturing.title_hidden_mouse"
   } else {
@@ -46,7 +49,7 @@ class CanvasCapturingScreen: Screen(Component.translatable(
   private var timeLastMoveSent = -1L
 
   private val mc by lazy { Minecraft.getInstance() }
-  
+
   // Set to null at the start of the frame so it's never stale, but still cached for the frame
   private var lastRaycast: RaycastUtil.RaycastResult? = null
 
@@ -61,8 +64,8 @@ class CanvasCapturingScreen: Screen(Component.translatable(
     lastRaycast = null
   }
 
-  override fun render(gg: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
-    super.render(gg, mouseX, mouseY, partialTick)
+  override fun extractRenderState(gg: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
+    super.extractRenderState(gg, mouseX, mouseY, partialTick)
 
     val time = System.currentTimeMillis()
     lastRaycast = null
@@ -74,7 +77,7 @@ class CanvasCapturingScreen: Screen(Component.translatable(
 
     // Close screen hint
     if (!hidingText) {
-      gg.drawCenteredString(font, title, width / 2, 8, 0xFFFFFF)
+      gg.centeredText(font, title, width / 2, 8, 0xFFFFFFFF.toInt())
     }
 
     // Mouse drag events
@@ -121,10 +124,10 @@ class CanvasCapturingScreen: Screen(Component.translatable(
     }
   }
 
-  override fun charTyped(ch: Char, modifiers: Int): Boolean {
+  override fun charTyped(event: CharacterEvent): Boolean {
     if (!capturing) return false
 
-    val terminalChar = CCStringUtil.unicodeToTerminal(ch.code)
+    val terminalChar = CCStringUtil.unicodeToTerminal(event.codepoint())
     if (CCStringUtil.isTypableChar(terminalChar)) {
       C2SCanvasCaptureCharPacket(char = terminalChar).send()
     }
@@ -132,13 +135,14 @@ class CanvasCapturingScreen: Screen(Component.translatable(
     return true
   }
 
-  override fun keyPressed(key: Int, scanCode: Int, modifiers: Int): Boolean {
+  override fun keyPressed(event: KeyEvent): Boolean {
+    val key = event.key()
     val captured = CanvasRootClient.keyCaptures.contains(key)
 
     if (key == GLFW_KEY_ESCAPE) {
       CanvasRootClient.clientStopCapturing()
       return true
-    } else if (capturing && isPaste(key)) {
+    } else if (capturing && event.isPaste()) {
       paste()
       return true
     } else if (key >= 0 && (capturing || captured)) {
@@ -165,7 +169,8 @@ class CanvasCapturingScreen: Screen(Component.translatable(
     }
   }
 
-  override fun keyReleased(key: Int, scanCode: Int, modifiers: Int): Boolean {
+  override fun keyReleased(event: KeyEvent): Boolean {
+    val key = event.key()
     if (key >= 0 && keysDown.get(key)) {
       keysDown.set(key, false)
 
@@ -182,23 +187,23 @@ class CanvasCapturingScreen: Screen(Component.translatable(
   }
 
   private fun mapPosition(x: Double, y: Double): Pair<Double, Double> =
-    // (x * BASE_WIDTH / width).coerceIn(0.0, BASE_WIDTH.toDouble()) to (y * BASE_HEIGHT / height).coerceIn(0.0, BASE_HEIGHT.toDouble())
     x to y
 
   private fun getRaycast(x: Double, y: Double): RaycastUtil.RaycastResult =
     lastRaycast ?: RaycastUtil.raycastFromScreen(x, y, width, height).also { lastRaycast = it }
 
-  override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
+  override fun mouseClicked(event: MouseButtonEvent, isDoubleClick: Boolean): Boolean {
+    val button = event.button()
     if (!capturing || button !in 0..2) return false
 
-    val (x, y) = mapPosition(mouseX, mouseY)
+    val (x, y) = mapPosition(event.x(), event.y())
     val raycast = getRaycast(x, y)
 
     C2SCanvasCaptureMousePacket(
-      event  = Event.CLICK,
+      event = Event.CLICK,
       button = button + 1, // lua indexed
-      x      = x,
-      y      = y,
+      x = x,
+      y = y,
       blockHit = raycast.blockHit,
       entityHit = raycast.entityHit?.toEntityHitInfo(),
     ).send()
@@ -216,10 +221,11 @@ class CanvasCapturingScreen: Screen(Component.translatable(
     return true
   }
 
-  override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
+  override fun mouseReleased(event: MouseButtonEvent): Boolean {
+    val button = event.button()
     if (!capturing || button !in 0..2) return false
 
-    val (x, y) = mapPosition(mouseX, mouseY)
+    val (x, y) = mapPosition(event.x(), event.y())
 
     if (lastMouseButton == button) {
       val raycast = getRaycast(x, y)
@@ -242,10 +248,11 @@ class CanvasCapturingScreen: Screen(Component.translatable(
     return true
   }
 
-  override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
+  override fun mouseDragged(event: MouseButtonEvent, dragX: Double, dragY: Double): Boolean {
+    val button = event.button()
     if (!capturing || button !in 0..2) return false
 
-    val (x, y) = mapPosition(mouseX, mouseY)
+    val (x, y) = mapPosition(event.x(), event.y())
 
     if (lastMouseButton == button) {
       pendingDragButton = button
@@ -268,14 +275,14 @@ class CanvasCapturingScreen: Screen(Component.translatable(
     pendingMoveY = y
   }
 
-  override fun mouseScrolled(mouseX: Double, mouseY: Double, delta: Double): Boolean {
+  override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
     if (!capturing) return false
 
     val (x, y) = mapPosition(mouseX, mouseY)
     val raycast = getRaycast(x, y)
-    
+
     C2SCanvasCaptureScrollPacket(
-      direction = if (delta < 0) 1 else -1,
+      direction = if (scrollY < 0) 1 else -1,
       x = x,
       y = y,
       blockHit = raycast.blockHit,
@@ -331,6 +338,6 @@ class CanvasCapturingScreen: Screen(Component.translatable(
   override fun isPauseScreen() = false
 
   private fun setMouseHidden(hidden: Boolean) {
-    glfwSetInputMode(mc.window.window, GLFW_CURSOR, if (hidden) GLFW_CURSOR_HIDDEN else GLFW_CURSOR_NORMAL)
+    glfwSetInputMode(mc.window.handle(), GLFW_CURSOR, if (hidden) GLFW_CURSOR_HIDDEN else GLFW_CURSOR_NORMAL)
   }
 }

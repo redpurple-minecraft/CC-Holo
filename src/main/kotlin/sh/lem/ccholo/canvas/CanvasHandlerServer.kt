@@ -2,14 +2,12 @@ package sh.lem.ccholo.canvas
 
 import dan200.computercraft.api.peripheral.IComputerAccess
 import net.minecraft.server.level.ServerPlayer
-import net.minecraftforge.event.TickEvent
-import net.minecraftforge.event.entity.player.PlayerEvent
-import net.minecraftforge.event.server.ServerAboutToStartEvent
-import net.minecraftforge.eventbus.api.SubscribeEvent
-import net.minecraftforge.fml.common.Mod
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
-import net.minecraftforge.server.ServerLifecycleHooks
+import net.neoforged.bus.api.SubscribeEvent
+import net.neoforged.fml.common.EventBusSubscriber
+import net.neoforged.neoforge.event.entity.player.PlayerEvent
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent
+import net.neoforged.neoforge.event.tick.ServerTickEvent
+import net.neoforged.neoforge.server.ServerLifecycleHooks
 import sh.lem.ccholo.CCHolo
 import sh.lem.ccholo.networking.HitResultTable
 import sh.lem.ccholo.networking.send
@@ -19,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-@Mod.EventBusSubscriber
+@EventBusSubscriber
 object CanvasHandlerServer {
   private val lastId = AtomicInteger(0)
 
@@ -43,7 +41,7 @@ object CanvasHandlerServer {
     computer: IComputerAccess
   ): PendingRaycast {
     val id = raycastId.getAndIncrement()
-    return PendingRaycast(id, range, player, server.overworld().gameTime, computer).also {
+    return PendingRaycast(id, range, player, server!!.overworld().gameTime, computer).also {
       pendingRaycasts[id] = it
       it.send() // Send the raycast request to the player if the player is currently available
     }
@@ -62,7 +60,7 @@ object CanvasHandlerServer {
   }
 
   /// Get the canvas root for a player, creating a new one if necessary. Assumes the player is currently online.
-  @SideOnly(Side.SERVER)
+  
   fun getRootForPlayer(p: ServerPlayer): CanvasRootServer
     = roots.getOrPut(p.gameProfile.id) {
       CCHolo.log.debug("Creating new canvas root for player {} ({})", p.gameProfile.name, p.gameProfile.id)
@@ -78,7 +76,7 @@ object CanvasHandlerServer {
   /// When the server starts, clear all canvas roots. This is mainly to clear roots on singleplayer when the player
   // starts/switches worlds
   @SubscribeEvent
-  @SideOnly(Side.SERVER)
+  
   fun onServerStarting(event: ServerAboutToStartEvent) {
     CCHolo.log.debug("Clearing canvas roots map")
     roots.clear()
@@ -87,7 +85,7 @@ object CanvasHandlerServer {
 
   /// When a player logs in, send them their existing canvas root if they have one
   @SubscribeEvent
-  @SideOnly(Side.SERVER)
+  
   fun onPlayerLogin(event: PlayerEvent.PlayerLoggedInEvent) {
     val p = event.entity as? ServerPlayer ?: return
     val root = roots[p.gameProfile.id] ?: return
@@ -101,8 +99,8 @@ object CanvasHandlerServer {
    * if they are online. Must be run on the server thread.
    */
   @SubscribeEvent
-  @SideOnly(Side.SERVER)
-  fun update(event: TickEvent.ServerTickEvent) {
+  
+  fun update(event: ServerTickEvent.Post) {
     val server = event.server
 
     server.playerList.players.forEach { p ->
@@ -117,7 +115,7 @@ object CanvasHandlerServer {
 
   /// Clear all canvas roots and send re-initialisation packets to players if they are online to clear all objects. Must
   // be run on the server thread.
-  @SideOnly(Side.SERVER)
+  
   fun clearAllRoots() {
     CCHolo.log.debug("Resetting all canvas roots")
 
@@ -125,14 +123,14 @@ object CanvasHandlerServer {
     roots.forEach { (uuid, root) ->
       root.reset()
 
-      val p = server.playerList.getPlayer(uuid) ?: return@forEach
+      val p = server!!.playerList.getPlayer(uuid) ?: return@forEach
       CCHolo.log.debug("Sending canvas removal packet to player {} ({})", p.gameProfile.name, p.gameProfile.id)
       root.makeInitPacket()?.send(p)
     }
   }
 
   /// Clear the given listener from all canvas roots
-  @SideOnly(Side.SERVER)
+  
   fun removeListener(listener: HologramPeripheral) {
     roots.values.forEach { it.removeListener(listener) }
   }

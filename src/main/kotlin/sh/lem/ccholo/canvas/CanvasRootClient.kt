@@ -4,16 +4,15 @@ import it.unimi.dsi.fastutil.ints.IntAVLTreeSet
 import it.unimi.dsi.fastutil.ints.IntIterator
 import it.unimi.dsi.fastutil.ints.IntSet
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.renderer.MultiBufferSource
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
 import sh.lem.ccholo.CCHolo
 import sh.lem.ccholo.networking.C2SCanvasScreenSizePacket
 import sh.lem.ccholo.networking.C2SCanvasStopCapturePacket
 import sh.lem.ccholo.networking.send
 import sh.lem.ccholo.objects.BaseObject
 import sh.lem.ccholo.objects.ObjectGroup
+import sh.lem.ccholo.objects.renderers.CanvasRenderContext
 import sh.lem.ccholo.objects.renderers.ObjectRendererRegistry
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -81,7 +80,7 @@ object CanvasRootClient : CanvasRoot() {
     screenHeight = mc.window.screenHeight
     guiScaledWidth = mc.window.guiScaledWidth
     guiScaledHeight = mc.window.guiScaledHeight
-    guiScale = mc.window.guiScale
+    guiScale = mc.window.guiScale.toDouble()
   }
 
   internal fun sendScreenSizePacket() {
@@ -131,13 +130,13 @@ object CanvasRootClient : CanvasRoot() {
     return if (children.isEmpty()) null else children
   }
 
-  @SideOnly(Side.CLIENT)
-  fun drawChildren(children: IntIterator, gg: GuiGraphics, buf: MultiBufferSource) {
+  
+  fun drawChildren(children: IntIterator, ctx: CanvasRenderContext) {
     while (children.hasNext()) {
       val id = children.nextInt()
       val obj = getObject(id) ?: continue
       val renderer = ObjectRendererRegistry.getRenderer<BaseObject>(obj.type) ?: continue
-      renderer.draw(obj, this, gg, buf)
+      renderer.draw(obj, this, ctx)
     }
   }
 }

@@ -1,109 +1,87 @@
 package sh.lem.ccholo.networking
 
-import net.minecraft.resources.ResourceLocation
-import net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT
-import net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER
-import net.minecraftforge.network.NetworkRegistry
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
 import sh.lem.ccholo.CCHolo
 
 object CCHoloPacketHandler {
-  const val PROTOCOL_VERSION = "1";
-  val channel = NetworkRegistry.newSimpleChannel(
-    ResourceLocation.tryBuild(CCHolo.MOD_ID, "main"),
-    { PROTOCOL_VERSION },
-    // TODO: consider accepting 'ABSENT' here, though the mod has registry entries anyway so it's unlikely to be useful
-    PROTOCOL_VERSION::equals,
-    PROTOCOL_VERSION::equals
-  )
+  const val PROTOCOL_VERSION = "1"
 
-  var id = 0
+  fun onRegisterPayloads(event: RegisterPayloadHandlersEvent) {
+    val registrar = event.registrar(PROTOCOL_VERSION)
 
-  internal fun setup() {
-    // S->C
-    channel.messageBuilder(S2CCanvasInitPacket::class.java, id++, PLAY_TO_CLIENT)
-      .encoder(S2CCanvasInitPacket::encode)
-      .decoder(S2CCanvasInitPacket::decode)
-      .consumerMainThread(S2CCanvasInitPacket::handle)
-      .add()
+    // S->C (Play to Client)
+    registrar.playToClient(
+      S2CCanvasInitPacket.TYPE,
+      S2CCanvasInitPacket.STREAM_CODEC,
+      S2CCanvasInitPacket::handle
+    )
+    registrar.playToClient(
+      S2CCanvasUpdatePacket.TYPE,
+      S2CCanvasUpdatePacket.STREAM_CODEC,
+      S2CCanvasUpdatePacket::handle
+    )
+    registrar.playToClient(
+      S2CCanvasCaptureStatePacket.TYPE,
+      S2CCanvasCaptureStatePacket.STREAM_CODEC,
+      S2CCanvasCaptureStatePacket::handle
+    )
+    registrar.playToClient(
+      S2CCanvasSetClipboardPacket.TYPE,
+      S2CCanvasSetClipboardPacket.STREAM_CODEC,
+      S2CCanvasSetClipboardPacket::handle
+    )
+    registrar.playToClient(
+      S2CCanvasOpenLinkPacket.TYPE,
+      S2CCanvasOpenLinkPacket.STREAM_CODEC,
+      S2CCanvasOpenLinkPacket::handle
+    )
+    registrar.playToClient(
+      S2CCanvasRequestRaycastPacket.TYPE,
+      S2CCanvasRequestRaycastPacket.STREAM_CODEC,
+      S2CCanvasRequestRaycastPacket::handle
+    )
 
-    channel.messageBuilder(S2CCanvasUpdatePacket::class.java, id++, PLAY_TO_CLIENT)
-      .encoder(S2CCanvasUpdatePacket::encode)
-      .decoder(S2CCanvasUpdatePacket::decode)
-      .consumerMainThread(S2CCanvasUpdatePacket::handle)
-      .add()
-
-    channel.messageBuilder(S2CCanvasCaptureStatePacket::class.java, id++, PLAY_TO_CLIENT)
-      .encoder(S2CCanvasCaptureStatePacket::encode)
-      .decoder(S2CCanvasCaptureStatePacket::decode)
-      .consumerMainThread(S2CCanvasCaptureStatePacket::handle)
-      .add()
-
-    channel.messageBuilder(S2CCanvasSetClipboardPacket::class.java, id++, PLAY_TO_CLIENT)
-      .encoder(S2CCanvasSetClipboardPacket::encode)
-      .decoder(S2CCanvasSetClipboardPacket::decode)
-      .consumerMainThread(S2CCanvasSetClipboardPacket::handle)
-      .add()
-
-    channel.messageBuilder(S2CCanvasOpenLinkPacket::class.java, id++, PLAY_TO_CLIENT)
-      .encoder(S2CCanvasOpenLinkPacket::encode)
-      .decoder(S2CCanvasOpenLinkPacket::decode)
-      .consumerMainThread(S2CCanvasOpenLinkPacket::handle)
-      .add()
-
-    channel.messageBuilder(S2CCanvasRequestRaycastPacket::class.java, id++, PLAY_TO_CLIENT)
-      .encoder(S2CCanvasRequestRaycastPacket::encode)
-      .decoder(S2CCanvasRequestRaycastPacket::decode)
-      .consumerMainThread(S2CCanvasRequestRaycastPacket::handle)
-      .add()
-
-    // C->S
-    channel.messageBuilder(C2SCanvasStopCapturePacket::class.java, id++, PLAY_TO_SERVER)
-      .encoder(C2SCanvasStopCapturePacket::encode)
-      .decoder(C2SCanvasStopCapturePacket::decode)
-      .consumerMainThread(C2SCanvasStopCapturePacket::handle)
-      .add()
-
-    channel.messageBuilder(C2SCanvasCaptureCharPacket::class.java, id++, PLAY_TO_SERVER)
-      .encoder(C2SCanvasCaptureCharPacket::encode)
-      .decoder(C2SCanvasCaptureCharPacket::decode)
-      .consumerMainThread(C2SCanvasCaptureCharPacket::handle)
-      .add()
-
-    channel.messageBuilder(C2SCanvasCaptureKeyPacket::class.java, id++, PLAY_TO_SERVER)
-      .encoder(C2SCanvasCaptureKeyPacket::encode)
-      .decoder(C2SCanvasCaptureKeyPacket::decode)
-      .consumerMainThread(C2SCanvasCaptureKeyPacket::handle)
-      .add()
-
-    channel.messageBuilder(C2SCanvasCaptureMousePacket::class.java, id++, PLAY_TO_SERVER)
-      .encoder(C2SCanvasCaptureMousePacket::encode)
-      .decoder(C2SCanvasCaptureMousePacket::decode)
-      .consumerMainThread(C2SCanvasCaptureMousePacket::handle)
-      .add()
-
-    channel.messageBuilder(C2SCanvasCapturePastePacket::class.java, id++, PLAY_TO_SERVER)
-      .encoder(C2SCanvasCapturePastePacket::encode)
-      .decoder(C2SCanvasCapturePastePacket::decode)
-      .consumerMainThread(C2SCanvasCapturePastePacket::handle)
-      .add()
-
-    channel.messageBuilder(C2SCanvasCaptureScrollPacket::class.java, id++, PLAY_TO_SERVER)
-      .encoder(C2SCanvasCaptureScrollPacket::encode)
-      .decoder(C2SCanvasCaptureScrollPacket::decode)
-      .consumerMainThread(C2SCanvasCaptureScrollPacket::handle)
-      .add()
-
-    channel.messageBuilder(C2SCanvasScreenSizePacket::class.java, id++, PLAY_TO_SERVER)
-      .encoder(C2SCanvasScreenSizePacket::encode)
-      .decoder(C2SCanvasScreenSizePacket::decode)
-      .consumerMainThread(C2SCanvasScreenSizePacket::handle)
-      .add()
-
-    channel.messageBuilder(C2SCanvasRaycastPacket::class.java, id++, PLAY_TO_SERVER)
-      .encoder(C2SCanvasRaycastPacket::encode)
-      .decoder(C2SCanvasRaycastPacket::decode)
-      .consumerMainThread(C2SCanvasRaycastPacket::handle)
-      .add()
+    // C->S (Play to Server)
+    registrar.playToServer(
+      C2SCanvasStopCapturePacket.TYPE,
+      C2SCanvasStopCapturePacket.STREAM_CODEC,
+      C2SCanvasStopCapturePacket::handle
+    )
+    registrar.playToServer(
+      C2SCanvasCaptureCharPacket.TYPE,
+      C2SCanvasCaptureCharPacket.STREAM_CODEC,
+      C2SCanvasCaptureCharPacket::handle
+    )
+    registrar.playToServer(
+      C2SCanvasCaptureKeyPacket.TYPE,
+      C2SCanvasCaptureKeyPacket.STREAM_CODEC,
+      C2SCanvasCaptureKeyPacket::handle
+    )
+    registrar.playToServer(
+      C2SCanvasCaptureMousePacket.TYPE,
+      C2SCanvasCaptureMousePacket.STREAM_CODEC,
+      C2SCanvasCaptureMousePacket::handle
+    )
+    registrar.playToServer(
+      C2SCanvasCapturePastePacket.TYPE,
+      C2SCanvasCapturePastePacket.STREAM_CODEC,
+      C2SCanvasCapturePastePacket::handle
+    )
+    registrar.playToServer(
+      C2SCanvasCaptureScrollPacket.TYPE,
+      C2SCanvasCaptureScrollPacket.STREAM_CODEC,
+      C2SCanvasCaptureScrollPacket::handle
+    )
+    registrar.playToServer(
+      C2SCanvasScreenSizePacket.TYPE,
+      C2SCanvasScreenSizePacket.STREAM_CODEC,
+      C2SCanvasScreenSizePacket::handle
+    )
+    registrar.playToServer(
+      C2SCanvasRaycastPacket.TYPE,
+      C2SCanvasRaycastPacket.STREAM_CODEC,
+      C2SCanvasRaycastPacket::handle
+    )
   }
 
   inline fun wrapPacketHandler(body: () -> Unit) = try {

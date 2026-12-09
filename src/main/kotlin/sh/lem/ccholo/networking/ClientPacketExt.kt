@@ -1,9 +1,11 @@
 package sh.lem.ccholo.networking
 
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
+import net.neoforged.neoforge.client.network.ClientPacketDistributor
 
-@SideOnly(Side.CLIENT)
-inline fun <reified T : CCHoloPacket> T.send() {
-  CCHoloPacketHandler.channel.sendToServer(this)
+
+fun CustomPacketPayload.send() {
+  ClientPacketDistributor.sendToServer(this)
 }

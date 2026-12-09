@@ -1,55 +1,45 @@
 package sh.lem.ccholo.networking
 
-import io.netty.handler.codec.DecoderException
-import net.minecraft.network.FriendlyByteBuf
-import net.minecraftforge.network.NetworkEvent
+import io.netty.buffer.ByteBuf
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.Identifier
+import net.minecraft.server.level.ServerPlayer
+import net.neoforged.neoforge.network.handling.IPayloadContext
 import sh.lem.ccholo.canvas.CanvasHandlerServer
 import sh.lem.ccholo.peripheral.HologramEvents.EVENT_PASTE
+import sh.lem.ccholo.util.BYTE_BUFFER_CODEC
 import sh.lem.ccholo.util.CCStringUtil
 import java.nio.ByteBuffer
-import java.util.function.Supplier
 
 data class C2SCanvasCapturePastePacket(
   val canvasId: Int = 0,
   val text: ByteBuffer = ByteBuffer.allocate(0),
-): CCHoloPacket {
-  override fun encode(buf: FriendlyByteBuf) {
-    buf.writeInt(canvasId)
-    buf.writeVarInt(text.remaining())
-    buf.writeBytes(text)
-  }
+): CustomPacketPayload {
+  override fun type(): CustomPacketPayload.Type<C2SCanvasCapturePastePacket> = TYPE
 
   companion object {
-    const val PASTE_LIMIT = 512
+    // Replace "ccholo" with your mod ID constant if you have one
+    val TYPE = CustomPacketPayload.Type<C2SCanvasCapturePastePacket>(
+      Identifier.fromNamespaceAndPath("ccholo", "canvas_capture_paste")
+    )
 
-    fun decode(buf: FriendlyByteBuf): C2SCanvasCapturePastePacket {
-      val canvasId = buf.readInt()
+    val STREAM_CODEC: StreamCodec<ByteBuf, C2SCanvasCapturePastePacket> = StreamCodec.composite(
+      ByteBufCodecs.INT, C2SCanvasCapturePastePacket::canvasId,
+      BYTE_BUFFER_CODEC, C2SCanvasCapturePastePacket::text,
+      ::C2SCanvasCapturePastePacket
+    )
 
-      val length = buf.readVarInt()
-      if (length > PASTE_LIMIT) {
-        throw DecoderException("ByteArray with size $length is bigger than allowed 512")
-      }
-
-      val text = ByteArray(length)
-      buf.readBytes(text)
-
-      return C2SCanvasCapturePastePacket(
-        canvasId = canvasId,
-        text     = ByteBuffer.wrap(text)
-      )
-    }
-
-    fun handle(msg: C2SCanvasCapturePastePacket, ctx: Supplier<NetworkEvent.Context>) {
-      val c = ctx.get()
-      c.enqueueWork {
-        val player = c.sender ?: return@enqueueWork
+    fun handle(msg: C2SCanvasCapturePastePacket, ctx: IPayloadContext) {
+      ctx.enqueueWork {
+        val player = ctx.player() as? ServerPlayer ?: return@enqueueWork
 
         val root = CanvasHandlerServer.getRootForPlayer(player)
         if (msg.text.remaining() > 0 && isValidClipboard(msg.text)) {
           root.queuePlayerEvent(EVENT_PASTE, player, Charsets.UTF_8.decode(msg.text).toString())
         }
       }
-      c.packetHandled = true
     }
 
     private fun isValidClipboard(buffer: ByteBuffer): Boolean {

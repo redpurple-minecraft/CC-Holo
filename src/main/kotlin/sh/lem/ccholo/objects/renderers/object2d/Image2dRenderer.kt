@@ -4,26 +4,20 @@ import com.google.common.cache.CacheBuilder
 import com.google.common.cache.CacheLoader
 import com.google.common.cache.RemovalNotification
 import com.mojang.blaze3d.platform.NativeImage
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.BufferUploader
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.Tesselator
-import com.mojang.blaze3d.vertex.VertexFormat
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.renderer.GameRenderer
-import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.client.renderer.texture.DynamicTexture
-import net.minecraft.resources.ResourceLocation
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
+import net.minecraft.resources.Identifier
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
 import org.apache.commons.lang3.concurrent.BasicThreadFactory
 import sh.lem.ccholo.CCHolo
 import sh.lem.ccholo.CCHolo.MOD_ID
 import sh.lem.ccholo.canvas.CanvasRootClient
 import sh.lem.ccholo.objects.object2d.Image2d
 import sh.lem.ccholo.objects.renderers.BaseObjectRenderer
+import sh.lem.ccholo.objects.renderers.CanvasRenderContext
+import sh.lem.ccholo.objects.renderers.CanvasRenderHelper
 import java.io.Closeable
 import java.net.URI
 import java.net.http.HttpClient
@@ -33,8 +27,8 @@ import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-@SideOnly(Side.CLIENT)
-object Image2dRenderer: BaseObjectRenderer<Image2d> {
+
+object Image2dRenderer : BaseObjectRenderer<Image2d> {
   private val mc by lazy { Minecraft.getInstance() }
 
   private val imageCache = CacheBuilder.newBuilder()
@@ -48,70 +42,71 @@ object Image2dRenderer: BaseObjectRenderer<Image2d> {
     })
 
   private val httpClient = HttpClient.newHttpClient()
-  private val imageFetcher = Executors.newFixedThreadPool(4, BasicThreadFactory.Builder()
-    .namingPattern("CC-Holo-Image-Fetch-%d")
-    .daemon(true)
-    .build())
+  private val imageFetcher = Executors.newFixedThreadPool(
+    4,
+    BasicThreadFactory.Builder()
+      .namingPattern("CC-Holo-Image-Fetch-%d")
+      .daemon(true)
+      .build()
+  )
   private val textureId = AtomicInteger(0)
 
   override fun draw(
     obj: Image2d,
     root: CanvasRootClient,
-    gg: GuiGraphics,
-    buf: MultiBufferSource
+    ctx: CanvasRenderContext
   ) {
-    with (obj) {
-      BaseObjectRenderer.setupFlat()
+    with(obj) {
+      val minX = position.x
+      val minY = position.y
+      val maxX = minX + imageWidth
+      val maxY = minY + imageHeight
+      val pose = ctx.poseStack.last().pose()
 
-      val minX = position.x; val minY = position.y
-      val maxX = minX + imageWidth; val maxY = minY + imageHeight
-
-      val poseStack = gg.pose()
-      val builder = Tesselator.getInstance().builder
-      val pose = poseStack.last().pose()
-
-      val cachedImage = imageCache.get(imageUrl)
+      val cachedImage = if (imageUrl.isNotEmpty()) imageCache.get(imageUrl) else null
       val cachedTex = cachedImage?.texture
 
       if (cachedImage?.loaded == true && cachedTex != null) {
-        // Loaded image
-        RenderSystem.setShader(GameRenderer::getPositionColorTexShader)
-        RenderSystem.setShaderTexture(0, cachedTex.id)
+        CanvasRenderHelper.drawTexturedTriangles(cachedTex.textureView, cachedTex.sampler) { builder ->
+          builder.addVertex(pose, minX, minY, 0.0f).setColor(r, g, b, a).setUv(0f, 0f)
+          builder.addVertex(pose, minX, maxY, 0.0f).setColor(r, g, b, a).setUv(0f, 1f)
+          builder.addVertex(pose, maxX, maxY, 0.0f).setColor(r, g, b, a).setUv(1f, 1f)
 
-        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEX)
-
-        builder.vertex(pose, minX, minY, 0.0f).color(r, g, b, a).uv(0f, 0f).endVertex()
-        builder.vertex(pose, minX, maxY, 0.0f).color(r, g, b, a).uv(0f, 1f).endVertex()
-        builder.vertex(pose, maxX, maxY, 0.0f).color(r, g, b, a).uv(1f, 1f).endVertex()
-
-        builder.vertex(pose, minX, minY, 0.0f).color(r, g, b, a).uv(0f, 0f).endVertex()
-        builder.vertex(pose, maxX, maxY, 0.0f).color(r, g, b, a).uv(1f, 1f).endVertex()
-        builder.vertex(pose, maxX, minY, 0.0f).color(r, g, b, a).uv(1f, 0f).endVertex()
+          builder.addVertex(pose, minX, minY, 0.0f).setColor(r, g, b, a).setUv(0f, 0f)
+          builder.addVertex(pose, maxX, maxY, 0.0f).setColor(r, g, b, a).setUv(1f, 1f)
+          builder.addVertex(pose, maxX, minY, 0.0f).setColor(r, g, b, a).setUv(1f, 0f)
+        }
       } else {
-        // Fallback rectangle
-        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR)
+        val fr = fallbackColour shr 24 and 0xFF
+        val fg = fallbackColour shr 16 and 0xFF
+        val fb = fallbackColour shr 8 and 0xFF
+        val fa = fallbackColour and 0xFF
 
-        val r = fallbackColour shr 24 and 0xFF
-        val g = fallbackColour shr 16 and 0xFF
-        val b = fallbackColour shr 8 and 0xFF
-        val a = fallbackColour and 0xFF
+        CanvasRenderHelper.drawColoredTriangles { builder ->
+          builder.addVertex(pose, minX, minY, 0.0f).setColor(fr, fg, fb, fa)
+          builder.addVertex(pose, minX, maxY, 0.0f).setColor(fr, fg, fb, fa)
+          builder.addVertex(pose, maxX, maxY, 0.0f).setColor(fr, fg, fb, fa)
 
-        builder.vertex(pose, minX, minY, 0.0f).color(r, g, b, a).endVertex()
-        builder.vertex(pose, minX, maxY, 0.0f).color(r, g, b, a).endVertex()
-        builder.vertex(pose, maxX, maxY, 0.0f).color(r, g, b, a).endVertex()
-
-        builder.vertex(pose, minX, minY, 0.0f).color(r, g, b, a).endVertex()
-        builder.vertex(pose, maxX, maxY, 0.0f).color(r, g, b, a).endVertex()
-        builder.vertex(pose, maxX, minY, 0.0f).color(r, g, b, a).endVertex()
+          builder.addVertex(pose, minX, minY, 0.0f).setColor(fr, fg, fb, fa)
+          builder.addVertex(pose, maxX, maxY, 0.0f).setColor(fr, fg, fb, fa)
+          builder.addVertex(pose, maxX, minY, 0.0f).setColor(fr, fg, fb, fa)
+        }
       }
-
-      BufferUploader.drawWithShader(builder.end())
     }
   }
 
-  class CachedImage(val url: String): Closeable {
+  class CachedImage(val url: String) : Closeable {
+    @Volatile
     var texture: AbstractTexture? = null
+
+    @Volatile
+    var textureLocation: Identifier? = null
+
+    @Volatile
     var loaded = false
+
+    @Volatile
+    private var closed = false
 
     fun load() {
       imageFetcher.submit {
@@ -129,7 +124,8 @@ object Image2dRenderer: BaseObjectRenderer<Image2d> {
             .header("User-Agent", "CC-Holo/${CCHolo.MOD_VERSION}")
             .header("Accept", "image/png;q=1.0, image/jpeg;q=0.8, image/*;q=0.5")
             .timeout(Duration.ofSeconds(5))
-            .build(), HttpResponse.BodyHandlers.ofInputStream()
+            .build(),
+          HttpResponse.BodyHandlers.ofInputStream()
         )
 
         if (res.statusCode() != 200) {
@@ -140,13 +136,24 @@ object Image2dRenderer: BaseObjectRenderer<Image2d> {
         val image = NativeImage.read(res.body())
         if (image.width > Image2d.MAX_IMAGE_WIDTH || image.height > Image2d.MAX_IMAGE_HEIGHT) {
           CCHolo.log.warn("Image $url is too large: ${image.width}x${image.height}")
+          image.close()
           return
         }
 
-        val id = ResourceLocation.tryBuild(MOD_ID, "image_${textureId.getAndIncrement()}")!!
-        texture = DynamicTexture(image).also { mc.textureManager.register(id, it) }
-        loaded = true
-        CCHolo.log.debug("Loaded image $url")
+        val id = Identifier.fromNamespaceAndPath(MOD_ID, "image_${textureId.getAndIncrement()}")
+        mc.execute {
+          if (closed) {
+            image.close()
+            return@execute
+          }
+
+          val dynTex = DynamicTexture({ "ccholo_$id" }, image)
+          mc.textureManager.register(id, dynTex)
+          textureLocation = id
+          texture = dynTex
+          loaded = true
+          CCHolo.log.debug("Loaded image $url")
+        }
       } catch (e: Exception) {
         CCHolo.log.warn("Failed to load image $url", e)
       } catch (e: VirtualMachineError) {
@@ -157,8 +164,25 @@ object Image2dRenderer: BaseObjectRenderer<Image2d> {
     }
 
     override fun close() {
-      CCHolo.log.debug("Disposing image $url")
-      texture?.close()
+      closed = true
+      loaded = false
+      val releaseTask = Runnable {
+        CCHolo.log.debug("Disposing image $url")
+        val loc = textureLocation
+        val tex = texture
+        textureLocation = null
+        texture = null
+        if (loc != null) {
+          mc.textureManager.release(loc)
+        } else {
+          tex?.close()
+        }
+      }
+      if (mc.isSameThread) {
+        releaseTask.run()
+      } else {
+        mc.execute(releaseTask)
+      }
     }
   }
 }

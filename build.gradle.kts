@@ -1,11 +1,13 @@
 import java.text.SimpleDateFormat
 import java.util.*
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
   java
   idea
   `maven-publish`
-  alias(libs.plugins.neoforged.legacyforge)
+  alias(libs.plugins.moddev)
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.modrinth.minotaur)
 }
@@ -25,7 +27,6 @@ java {
 repositories {
   mavenCentral()
 
-  maven("https://maven.minecraftforge.net")
   maven("https://thedarkcolour.github.io/KotlinForForge/") {
     content {
       includeGroup("thedarkcolour")
@@ -37,16 +38,18 @@ repositories {
       includeGroup("cc.tweaked")
     }
   }
+  
+  // Add NeoForge maven repository
+  maven("https://maven.neoforged.net/releases/") {
+    content {
+      includeGroup("net.neoforged")
+    }
+  }
 }
 
-legacyForge {
-  version = "${libs.versions.minecraft.get()}-${libs.versions.forge.get()}"
+neoForge {
+  version = libs.versions.neoforge.get()
   validateAccessTransformers = true
-
-  parchment {
-    minecraftVersion = libs.versions.minecraft.get()
-    mappingsVersion = libs.versions.parchment.get()
-  }
 
   runs {
     register("client") {
@@ -57,7 +60,7 @@ legacyForge {
       programArgument("--nogui")
     }
     create("data") {
-      data()
+      clientData()
       programArguments.addAll("--mod", modId)
       programArguments.addAll("--all")
       programArguments.addAll("--output", file("src/generated/resources/").absolutePath)
@@ -79,32 +82,33 @@ sourceSets.main {
 dependencies {
   implementation(libs.kotlinforforge)
 
-  // modCompileOnly(libs.cc.core)
-  modCompileOnly(libs.cc.api.core)
-  modCompileOnly(libs.cc.api.forge)
-  modRuntimeOnly(libs.cc.runtime)
+  // compileOnly(libs.cc.core)
+  compileOnly(libs.cc.api.core)
+  compileOnly(libs.cc.api.forge)
+  runtimeOnly(libs.cc.runtime)
 }
 
 kotlin {
-    jvmToolchain(libs.versions.java.get().toInt())
-}
+  jvmToolchain(libs.versions.java.get().toInt())
 
-tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
-    kotlinOptions.jvmTarget = libs.versions.java.get()
+  compilerOptions {
+    jvmTarget.set(JvmTarget.fromTarget(libs.versions.java.get()))
+    jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
+  }
 }
 
 tasks.processResources {
   inputs.property("version", project.version)
-  inputs.property("forgeVersion", libs.versions.forge)
+  inputs.property("neoForgeVersion", libs.versions.neoforge)
 
   var props = mapOf(
-    "forgeVersion" to libs.versions.forge.get(),
+    "neoForgeVersion" to libs.versions.neoforge.get(),
     "minecraftVersion" to libs.versions.minecraft.get(),
     "ccTweakedVersion" to libs.versions.cc.get(),
     "file" to mapOf("jarVersion" to project.version),
   )
 
-  filesMatching("META-INF/mods.toml") {
+  filesMatching("META-INF/neoforge.mods.toml") {
     expand(props)
   }
 }
@@ -138,10 +142,10 @@ tasks.jar {
     versionNumber.set("${libs.versions.minecraft.get()}-$modVersion")
     versionName.set(modVersion)
     versionType.set("release")
-    uploadFile.set(tasks.named("reobfJar"))
+    uploadFile.set(tasks.named("jar"))
     changelog.set("Release notes can be found on the [GitHub repository](https://github.com/Lemmmy/CC-Holo/commits/${libs.versions.minecraft.get()}).")
     gameVersions.add(libs.versions.minecraft.get())
-    loaders.add("forge")
+    loaders.add("neoforge")
 
     syncBodyFrom.set(provider { file("README.md").readText() })
 

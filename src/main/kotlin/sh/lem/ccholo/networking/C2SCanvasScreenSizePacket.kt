@@ -1,10 +1,14 @@
 package sh.lem.ccholo.networking
 
-import net.minecraft.network.FriendlyByteBuf
-import net.minecraftforge.network.NetworkEvent
+import io.netty.buffer.ByteBuf
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.Identifier
+import net.minecraft.server.level.ServerPlayer
+import net.neoforged.neoforge.network.handling.IPayloadContext
 import sh.lem.ccholo.canvas.CanvasHandlerServer
 import sh.lem.ccholo.peripheral.HologramEvents.EVENT_SCREEN_SIZE
-import java.util.function.Supplier
 
 data class C2SCanvasScreenSizePacket(
   val canvasId: Int = 0,
@@ -15,34 +19,46 @@ data class C2SCanvasScreenSizePacket(
   val guiScale: Double,
   val timezone: String,
   val timezoneOffsetSeconds: Int
-): CCHoloPacket {
-  override fun encode(buf: FriendlyByteBuf) {
-    buf.writeInt(canvasId)
-    buf.writeInt(screenWidth)
-    buf.writeInt(screenHeight)
-    buf.writeInt(guiScaledWidth)
-    buf.writeInt(guiScaledHeight)
-    buf.writeDouble(guiScale)
-    buf.writeUtf(timezone)
-    buf.writeInt(timezoneOffsetSeconds)
-  }
+): CustomPacketPayload {
+  override fun type(): CustomPacketPayload.Type<C2SCanvasScreenSizePacket> = TYPE
 
   companion object {
-    fun decode(buf: FriendlyByteBuf) = C2SCanvasScreenSizePacket(
-      canvasId = buf.readInt(),
-      screenWidth = buf.readInt(),
-      screenHeight = buf.readInt(),
-      guiScaledWidth = buf.readInt(),
-      guiScaledHeight = buf.readInt(),
-      guiScale = buf.readDouble(),
-      timezone = buf.readUtf(),
-      timezoneOffsetSeconds = buf.readInt()
+    // Replace "ccholo" with your mod ID constant if you have one
+    val TYPE = CustomPacketPayload.Type<C2SCanvasScreenSizePacket>(
+      Identifier.fromNamespaceAndPath("ccholo", "canvas_screen_size")
     )
 
-    fun handle(msg: C2SCanvasScreenSizePacket, ctx: Supplier<NetworkEvent.Context>) {
-      val c = ctx.get()
-      c.enqueueWork {
-        val player = c.sender ?: return@enqueueWork
+    // Composite codecs top out at six fields; this packet has eight, so encode
+    // the fields explicitly.
+    val STREAM_CODEC: StreamCodec<ByteBuf, C2SCanvasScreenSizePacket> =
+      StreamCodec.of<ByteBuf, C2SCanvasScreenSizePacket>(
+        { buf, msg ->
+          ByteBufCodecs.INT.encode(buf, msg.canvasId)
+          ByteBufCodecs.INT.encode(buf, msg.screenWidth)
+          ByteBufCodecs.INT.encode(buf, msg.screenHeight)
+          ByteBufCodecs.INT.encode(buf, msg.guiScaledWidth)
+          ByteBufCodecs.INT.encode(buf, msg.guiScaledHeight)
+          ByteBufCodecs.DOUBLE.encode(buf, msg.guiScale)
+          ByteBufCodecs.STRING_UTF8.encode(buf, msg.timezone)
+          ByteBufCodecs.INT.encode(buf, msg.timezoneOffsetSeconds)
+        },
+        { buf ->
+          C2SCanvasScreenSizePacket(
+            canvasId = ByteBufCodecs.INT.decode(buf),
+            screenWidth = ByteBufCodecs.INT.decode(buf),
+            screenHeight = ByteBufCodecs.INT.decode(buf),
+            guiScaledWidth = ByteBufCodecs.INT.decode(buf),
+            guiScaledHeight = ByteBufCodecs.INT.decode(buf),
+            guiScale = ByteBufCodecs.DOUBLE.decode(buf),
+            timezone = ByteBufCodecs.STRING_UTF8.decode(buf),
+            timezoneOffsetSeconds = ByteBufCodecs.INT.decode(buf),
+          )
+        }
+      )
+
+    fun handle(msg: C2SCanvasScreenSizePacket, ctx: IPayloadContext) {
+      ctx.enqueueWork {
+        val player = ctx.player() as? ServerPlayer ?: return@enqueueWork
 
         val root = CanvasHandlerServer.getRootForPlayer(player)
 
@@ -67,7 +83,6 @@ data class C2SCanvasScreenSizePacket(
           )
         }
       }
-      c.packetHandled = true
     }
   }
 }

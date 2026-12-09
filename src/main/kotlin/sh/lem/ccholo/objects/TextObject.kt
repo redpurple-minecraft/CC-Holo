@@ -1,10 +1,14 @@
 package sh.lem.ccholo.objects
 
+import com.google.gson.Gson
+import com.google.gson.JsonParser
+import com.mojang.serialization.JsonOps
 import dan200.computercraft.api.lua.IArguments
 import dan200.computercraft.api.lua.LuaException
 import dan200.computercraft.api.lua.LuaFunction
 import dan200.computercraft.api.lua.MethodResult
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.ComponentSerialization
 import sh.lem.ccholo.CCHolo
 import sh.lem.ccholo.util.assertUtf8StringLength
 
@@ -23,7 +27,7 @@ interface TextObject {
    */
   @LuaFunction
   fun getText(): String =
-    component?.let { Component.Serializer.toStableJson(it) }
+    component?.let { componentToJson(it) }
       ?: plaintext
       ?: ""
 
@@ -43,7 +47,7 @@ interface TextObject {
   fun setTextJson(args: IArguments) {
     val json = args.assertUtf8StringLength(0, 0, MAX_LENGTH)
     try {
-      component = Component.Serializer.fromJson(json)
+      component = componentFromJson(json)
       plaintext = null
     } catch (e: Exception) {
       CCHolo.log.error("Invalid JSON string: $json", e)
@@ -96,6 +100,18 @@ interface TextObject {
   }
 
   companion object {
+    private val GSON = Gson()
+
+    fun componentToJson(component: Component): String {
+      val element = ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, component).orThrow
+      return GSON.toJson(element)
+    }
+
+    fun componentFromJson(json: String): Component {
+      val element = JsonParser.parseString(json)
+      return ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, element).orThrow
+    }
+
     /**
      * We use a two-dimensional string array to indicate where tabs are.
      * For example, `"Hello\tworld\nFoo\tBar"` would become

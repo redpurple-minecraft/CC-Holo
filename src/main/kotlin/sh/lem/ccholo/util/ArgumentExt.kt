@@ -9,7 +9,7 @@ import net.minecraft.nbt.CompoundTag
 import net.minecraft.world.item.Item
 import net.minecraft.world.phys.Vec2
 import net.minecraft.world.phys.Vec3
-import net.minecraftforge.server.ServerLifecycleHooks
+import net.neoforged.neoforge.server.ServerLifecycleHooks
 import sh.lem.ccholo.CCHolo
 import sh.lem.ccholo.objects.ItemObject
 import java.nio.charset.StandardCharsets
@@ -98,7 +98,8 @@ fun IArguments.getItem(index: Int): Pair<Item, CompoundTag?> {
   val def = getString(index)
 
   try {
-    val server = ServerLifecycleHooks.getCurrentServer()
+    val server = ServerLifecycleHooks.getCurrentServer() ?: throw LuaException("Server is not available")
+
     val registryAccess = server.registryAccess()
     val enabledFeatures = server.worldData.enabledFeatures()
 

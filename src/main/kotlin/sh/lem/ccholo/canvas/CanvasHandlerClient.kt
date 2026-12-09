@@ -1,12 +1,12 @@
 package sh.lem.ccholo.canvas
 
-import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ConfirmLinkScreen
-import net.minecraftforge.api.distmarker.Dist
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent
-import net.minecraftforge.eventbus.api.SubscribeEvent
-import net.minecraftforge.fml.common.Mod
+import net.minecraft.util.Util
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.bus.api.SubscribeEvent
+import net.neoforged.fml.common.EventBusSubscriber
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent
 import sh.lem.ccholo.CCHolo
 import sh.lem.ccholo.networking.*
 import sh.lem.ccholo.objects.renderers.FramebufferPool
@@ -14,7 +14,7 @@ import sh.lem.ccholo.util.RaycastUtil
 import sh.lem.ccholo.util.toEntityHitInfo
 import java.net.URI
 
-@Mod.EventBusSubscriber(Dist.CLIENT)
+@EventBusSubscriber(Dist.CLIENT)
 object CanvasHandlerClient {
   private val mc by lazy { Minecraft.getInstance() }
 
