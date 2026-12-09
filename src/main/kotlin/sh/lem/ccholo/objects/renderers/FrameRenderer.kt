@@ -1,78 +1,65 @@
 package sh.lem.ccholo.objects.renderers
 
+import com.mojang.blaze3d.ProjectionType
+import com.mojang.blaze3d.buffers.GpuBuffer
+import com.mojang.blaze3d.buffers.GpuBufferSlice
+import com.mojang.blaze3d.buffers.Std140Builder
 import com.mojang.blaze3d.pipeline.TextureTarget
-import com.mojang.blaze3d.platform.GlConst.*
-import com.mojang.blaze3d.platform.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.*
+import com.mojang.blaze3d.vertex.ByteBufferBuilder
+import com.mojang.blaze3d.vertex.PoseStack
 import it.unimi.dsi.fastutil.ints.IntIterator
-import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.renderer.GameRenderer
 import net.minecraft.client.renderer.MultiBufferSource
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
-import org.joml.Matrix4f
-import org.lwjgl.opengl.GL30
+import net.minecraft.client.renderer.fog.FogRenderer
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
+import org.joml.Vector4f
+import org.lwjgl.system.MemoryStack
 import sh.lem.ccholo.canvas.CanvasRootClient
+import java.util.ArrayDeque
 
-@SideOnly(Side.CLIENT)
+
 object FrameRenderer {
-  private var oldFogEnd: Float? = null
-  private var oldFogColor: FloatArray? = null
-
-  private val mc by lazy { Minecraft.getInstance() }
-  
-  /**
-   * Binds a framebuffer for rendering. This should be used instead of calling bindWrite directly
-   * as it tracks state for proper unbinding.
-   */
-  fun bindFramebuffer(framebuffer: TextureTarget) {
-    framebuffer.setClearColor(0.0f, 0.0f, 0.0f, 0.0f)
-    framebuffer.clear(Minecraft.ON_OSX)
-    framebuffer.bindWrite(true)
-  }
-  
-  /**
-   * Unbinds a framebuffer and restores the previous framebuffer binding and projection matrix state. If the framebuffer
-   * stack is now empty, binds to the main render target and restores projection matrix normally.
-   */
-  fun unbindFramebuffer() {
-    // Release from pool and fetch the previous framebuffer and projection state from the stack
-    val (previousFramebuffer, projectionState) = FramebufferPool.release()
-
-    if (previousFramebuffer != null) {
-      // Restore previous framebuffer
-      GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFramebuffer)
-    } else {
-      // Iris/Oculus compatibility: this feels wrong, but technically we're supposed to re-bind back to the game's main
-      // render target instead of the previous one. Iris/Oculus has a mixin to bindWrite which tracks the render state—
-      // disabling shaders when binding to a non-main render target—and calling _glBindFramebuffer(old) here would
-      // avoid that code path, breaking subsequent rendering. Hopefully, binding back to main here won't cause *other*
-      // problems.
-      mc.mainRenderTarget.bindWrite(true)
-    }
-
-    // Restore projection matrix state if we have it
-    projectionState?.let { (projMatrix, sorting) ->
-      RenderSystem.setProjectionMatrix(projMatrix, sorting)
+  private val fogStack = ArrayDeque<GpuBufferSlice?>()
+  private val emptyFogBuffer: GpuBuffer by lazy {
+    val device = RenderSystem.getDevice()
+    MemoryStack.stackPush().use { stack ->
+      val buf = Std140Builder.onStack(stack, FogRenderer.FOG_UBO_SIZE)
+        .putVec4(Vector4f(0.0f))
+        .putFloat(Float.MAX_VALUE)
+        .putFloat(Float.MAX_VALUE)
+        .putFloat(Float.MAX_VALUE)
+        .putFloat(Float.MAX_VALUE)
+        .putFloat(Float.MAX_VALUE)
+        .putFloat(Float.MAX_VALUE)
+        .get()
+      device.createBuffer({ "CC-Holo Empty Fog UBO" }, 128, buf)
     }
   }
+
+  private val emptyFogSlice: GpuBufferSlice by lazy {
+    emptyFogBuffer.slice(0L, FogRenderer.FOG_UBO_SIZE.toLong())
+  }
+
+  private val sharedBuffer by lazy { ByteBufferBuilder(786432) }
+  private val frameBufferSource by lazy { MultiBufferSource.immediate(sharedBuffer) }
 
   fun saveAndSetFog() {
-    oldFogEnd = RenderSystem.getShaderFogEnd()
-    oldFogColor = RenderSystem.getShaderFogColor()
-    RenderSystem.setShaderFogEnd(2000.0f)
-    RenderSystem.setShaderFogColor(0.0f, 0.0f, 0.0f, 0.0f)
+    fogStack.addLast(RenderSystem.getShaderFog())
+    RenderSystem.setShaderFog(emptyFogSlice)
   }
 
   fun restoreFog() {
-    oldFogEnd?.let { RenderSystem.setShaderFogEnd(it) }
-    oldFogColor?.let { RenderSystem.setShaderFogColor(it[0], it[1], it[2], it[3]) }
+    if (fogStack.isNotEmpty()) {
+      val prev = fogStack.removeLast()
+      if (prev != null) {
+        RenderSystem.setShaderFog(prev)
+      }
+    }
   }
 
   /**
-   * Renders children into a framebuffer and returns the framebuffer.
+   * Renders children into a pooled offscreen framebuffer and returns it.
    * Returns null if framebuffer acquisition fails.
    */
   fun renderToFramebuffer(
@@ -82,56 +69,61 @@ object FrameRenderer {
     canvasRootClient: CanvasRootClient,
     farPlane: Float
   ): TextureTarget? {
-    val w = width.toFloat(); val h = height.toFloat()
-    
-    // Acquire framebuffer from pool
-    val framebuffer = FramebufferPool.acquire(width, height) ?: return null
+    val pooled = FramebufferPool.acquire(width, height) ?: return null
+    val framebuffer = pooled.framebuffer
 
-    // ==============================
-    // Draw the children into the framebuffer
+    // Flush any buffered draws from an outer frame before switching targets
+    frameBufferSource.endBatch()
 
-    bindFramebuffer(framebuffer)
-
-    val matrix4f = Matrix4f().setOrtho(0.0f, w, h, 0.0f, -100.0f, farPlane)
-    RenderSystem.setProjectionMatrix(matrix4f, VertexSorting.ORTHOGRAPHIC_Z)
-
-    val pose = PoseStack().apply {
-      setIdentity()
-      translate(0.0, 0.0, -100.0)
+    val colorTex = framebuffer.colorTexture
+    val colorView = framebuffer.colorTextureView
+    val depthTex = framebuffer.depthTexture
+    val depthView = framebuffer.depthTextureView
+    if (colorTex == null || colorView == null || depthTex == null || depthView == null) {
+      FramebufferPool.release()
+      return null
     }
 
-    val buf = MultiBufferSource.immediate(Tesselator.getInstance().builder)
-    val gg = GuiGraphics(mc, pose, buf)
-    canvasRootClient.drawChildren(children, gg, buf)
+    val modelViewStack = RenderSystem.getModelViewStack()
+    modelViewStack.pushMatrix()
+    modelViewStack.identity()
 
-    gg.flush()
-    framebuffer.unbindWrite()
-    unbindFramebuffer()
+    try {
+      RenderSystem.getDevice()
+        .createCommandEncoder()
+        .clearColorAndDepthTextures(colorTex, 0, depthTex, 1.0)
+
+      RenderSystem.outputColorTextureOverride = colorView
+      RenderSystem.outputDepthTextureOverride = depthView
+
+      pooled.projection.setupOrtho(-1000.0f, farPlane, width.toFloat(), height.toFloat(), true)
+      RenderSystem.setProjectionMatrix(
+        pooled.projectionMatrixBuffer.getBuffer(pooled.projection),
+        ProjectionType.ORTHOGRAPHIC
+      )
+
+      val pose = PoseStack()
+      val ctx = CanvasRenderContext(pose, frameBufferSource, is3d = false)
+      canvasRootClient.drawChildren(children, ctx)
+      frameBufferSource.endBatch()
+    } finally {
+      modelViewStack.popMatrix()
+      FramebufferPool.release()
+    }
 
     return framebuffer
   }
 
   /**
-   * Draws a framebuffer as a textured quad.
+   * Draws a framebuffer as a premultiplied-alpha textured quad.
    */
-  fun drawFramebufferQuad(framebuffer: TextureTarget, poseStack: PoseStack, width: Float, height: Float) {
-    val builder = Tesselator.getInstance().builder
-    val pose = poseStack.last().pose()
-
-    RenderSystem.setShader(GameRenderer::getPositionTexShader)
-    RenderSystem.setShaderTexture(0, framebuffer.colorTextureId)
-    RenderSystem.enableBlend()
-    RenderSystem.blendEquation(GL_FUNC_ADD)
-    RenderSystem.blendFuncSeparate(
-      GL_ONE, GL_ONE_MINUS_SRC_ALPHA,
-      GL_ONE, GL_ONE_MINUS_SRC_ALPHA
-    )
-
-    builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX)
-    builder.vertex(pose, 0.0f, height, 0.0f).uv(0.0f, 0.0f).endVertex()
-    builder.vertex(pose, width, height, 0.0f).uv(1.0f, 0.0f).endVertex()
-    builder.vertex(pose, width, 0.0f, 0.0f).uv(1.0f, 1.0f).endVertex()
-    builder.vertex(pose, 0.0f, 0.0f, 0.0f).uv(0.0f, 1.0f).endVertex()
-    BufferUploader.drawWithShader(builder.end())
+  fun drawFramebufferQuad(
+    framebuffer: TextureTarget,
+    poseStack: PoseStack,
+    width: Float,
+    height: Float,
+    depthTest: Boolean = false
+  ) {
+    CanvasRenderHelper.drawFrameQuad(framebuffer, poseStack, width, height, depthTest)
   }
 }

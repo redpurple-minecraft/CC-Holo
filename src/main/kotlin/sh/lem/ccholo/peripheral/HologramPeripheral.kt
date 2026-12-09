@@ -4,7 +4,7 @@ import dan200.computercraft.api.lua.*
 import dan200.computercraft.api.peripheral.IComputerAccess
 import dan200.computercraft.api.peripheral.IPeripheral
 import net.minecraft.server.level.ServerPlayer
-import net.minecraftforge.server.ServerLifecycleHooks
+import net.neoforged.neoforge.server.ServerLifecycleHooks
 import sh.lem.ccholo.CCHolo
 import sh.lem.ccholo.canvas.CanvasHandlerServer
 import sh.lem.ccholo.canvas.CanvasRoot.Companion.MAX_KEY_CODE
@@ -33,7 +33,7 @@ class HologramPeripheral(
    * function():string -- Convenience function to get the world name of the hologram peripheral
    */
   @LuaFunction
-  fun getDimension(): String = blockEntity.level?.dimension()?.location().toString()
+  fun getDimension(): String = blockEntity.level?.dimension()?.identifier().toString()
 
   private fun getPlayerCanvasRoot(nameOrUuid: String): Pair<ServerPlayer, CanvasRootServer> {
     val uuid = tryParseUuid(nameOrUuid)
@@ -202,7 +202,7 @@ class HologramPeripheral(
     // main-thread task to fetch the player and send it. Cancel the request immediately if the player goes offline.
     val raycast = CanvasHandlerServer.requestRaycast(null, range.orElse(DEFAULT_RAYCAST_RANGE), computer)
 
-    ServerLifecycleHooks.getCurrentServer().executeIfPossible {
+    ServerLifecycleHooks.getCurrentServer()?.executeIfPossible {
       val (player, _) = getPlayerCanvasRoot(playerName)
       raycast.player = player
       raycast.send()

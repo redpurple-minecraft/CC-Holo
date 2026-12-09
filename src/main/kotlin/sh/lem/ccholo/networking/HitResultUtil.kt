@@ -1,8 +1,8 @@
 package sh.lem.ccholo.networking
 
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.BlockHitResult
-import net.minecraftforge.registries.ForgeRegistries
 import sh.lem.ccholo.util.EntityHitInfo
 
 typealias HitResultTable = Map<String, Any?>
@@ -29,8 +29,8 @@ object HitResultUtil {
   private fun serializeBlockHit(hit: BlockHitResult, level: Level): Map<String, Any> {
     val blockState = level.getBlockState(hit.blockPos)
     val block = blockState.block
-    val blockId = ForgeRegistries.BLOCKS.getKey(block).toString()
-    
+    val blockId = BuiltInRegistries.BLOCK.getKey(block).toString()
+
     return mapOf(
       "pos" to mapOf(
         "x" to hit.blockPos.x,
@@ -53,7 +53,7 @@ object HitResultUtil {
    */
   private fun serializeEntityHit(hit: EntityHitInfo, level: Level): Map<String, Any> {
     val entity = level.getEntity(hit.entityId)
-    
+
     val baseMap = mutableMapOf<String, Any>(
       "id" to hit.entityId,
       "location" to mapOf(
@@ -62,18 +62,18 @@ object HitResultUtil {
         "z" to hit.location.z
       )
     )
-    
+
     // Add entity type and name if entity is found
     if (entity != null) {
-      val entityType = ForgeRegistries.ENTITY_TYPES.getKey(entity.type).toString()
+      val entityType = BuiltInRegistries.ENTITY_TYPE.getKey(entity.type).toString()
       baseMap["type"] = entityType
-      
+
       if (entity.hasCustomName()) {
         baseMap["name"] = entity.customName?.string ?: ""
       } else {
         baseMap["name"] = entity.name.string
       }
-      
+
       // Add position
       baseMap["pos"] = mapOf(
         "x" to entity.x,
@@ -81,7 +81,7 @@ object HitResultUtil {
         "z" to entity.z
       )
     }
-    
+
     return baseMap
   }
 }

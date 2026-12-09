@@ -1,23 +1,23 @@
 package sh.lem.ccholo.canvas
 
 import net.minecraft.client.Minecraft
-import net.minecraftforge.api.distmarker.Dist
-import net.minecraftforge.client.event.InputEvent
-import net.minecraftforge.event.TickEvent
-import net.minecraftforge.eventbus.api.SubscribeEvent
-import net.minecraftforge.fml.common.Mod
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.bus.api.SubscribeEvent
+import net.neoforged.fml.common.EventBusSubscriber
+import net.neoforged.neoforge.client.event.ClientTickEvent
+import net.neoforged.neoforge.client.event.InputEvent
 import org.lwjgl.glfw.GLFW.GLFW_PRESS
 import org.lwjgl.glfw.GLFW.GLFW_REPEAT
 import sh.lem.ccholo.networking.C2SCanvasCaptureKeyPacket
 import sh.lem.ccholo.networking.send
 
-@Mod.EventBusSubscriber(Dist.CLIENT)
+@EventBusSubscriber(Dist.CLIENT)
 object CanvasInputHandler {
   private val mc by lazy { Minecraft.getInstance() }
 
   @SubscribeEvent
-  fun onClientTick(event: TickEvent.ClientTickEvent) {
-    if (event.phase === TickEvent.Phase.END && mc.level != null) {
+  fun onClientTick(event: ClientTickEvent.Post) {
+    if (mc.level != null) {
       val root = CanvasRootClient
 
       // Open the key capture screen if an open is pending

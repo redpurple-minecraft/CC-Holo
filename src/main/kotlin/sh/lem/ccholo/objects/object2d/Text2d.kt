@@ -1,17 +1,16 @@
 package sh.lem.ccholo.objects.object2d
 
 import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.ComponentSerialization
 import net.minecraft.util.FormattedCharSequence
 import net.minecraft.world.phys.Vec2
-import net.minecraftforge.api.distmarker.Dist
-import net.minecraftforge.fml.DistExecutor
 import sh.lem.ccholo.canvas.CanvasRoot
 import sh.lem.ccholo.objects.*
 import sh.lem.ccholo.objects.ObjectRegistry.TEXT_2D
 import sh.lem.ccholo.objects.TextObject.Companion.DEFAULT_LINE_HEIGHT
 import sh.lem.ccholo.objects.TextObject.Companion.EMPTY_LINES
-import sh.lem.ccholo.objects.renderers.object2d.Text2dRenderer
 import sh.lem.ccholo.util.DirtyingProperty
 import sh.lem.ccholo.util.readVec2
 import sh.lem.ccholo.util.writeVec2
@@ -32,7 +31,8 @@ class Text2d(
   override var plaintext: String? by DirtyingProperty("")
   override var component: Component? by DirtyingProperty(null)
 
-  // Derived by the client at runtime
+  // Derived lazily on the render thread by Text2dRenderer
+  internal var needsInitialise = true
   internal var plaintextLines: SplitTabulatedTextLines = EMPTY_LINES
   internal var componentLines: List<FormattedCharSequence>? = null
   internal var componentLineWidths = IntArray(0)
@@ -47,9 +47,15 @@ class Text2d(
     maxWidth = buf.readInt()
     horizontalAlignment = buf.readEnum(HorizontallyAlignable.Alignment::class.java)
     plaintext = buf.readNullable(FriendlyByteBuf::readUtf)
-    component = buf.readNullable(FriendlyByteBuf::readComponent)
+    component = buf.readNullable { b ->
+      if (b is RegistryFriendlyByteBuf) {
+        ComponentSerialization.TRUSTED_STREAM_CODEC.decode(b)
+      } else {
+        ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.decode(b)
+      }
+    }
 
-    DistExecutor.unsafeRunWhenOn(Dist.CLIENT) { Runnable { Text2dRenderer.initialiseTextObject(this) }}
+    needsInitialise = true
   }
 
   override fun writeInitial(buf: FriendlyByteBuf) {
@@ -62,6 +68,12 @@ class Text2d(
     buf.writeInt(maxWidth)
     buf.writeEnum(horizontalAlignment)
     buf.writeNullable(plaintext, FriendlyByteBuf::writeUtf)
-    buf.writeNullable(component, FriendlyByteBuf::writeComponent)
+    buf.writeNullable(component) { b, comp ->
+      if (b is RegistryFriendlyByteBuf) {
+        ComponentSerialization.TRUSTED_STREAM_CODEC.encode(b, comp)
+      } else {
+        ComponentSerialization.TRUSTED_CONTEXT_FREE_STREAM_CODEC.encode(b, comp)
+      }
+    }
   }
 }

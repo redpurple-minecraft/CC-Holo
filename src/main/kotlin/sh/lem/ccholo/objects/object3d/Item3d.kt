@@ -1,14 +1,14 @@
 package sh.lem.ccholo.objects.object3d
 
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.network.FriendlyByteBuf
-import net.minecraft.resources.ResourceLocation
+import net.minecraft.resources.Identifier
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemDisplayContext
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.Vec3
-import net.minecraftforge.registries.ForgeRegistries
 import sh.lem.ccholo.canvas.CanvasRoot
 import sh.lem.ccholo.objects.BaseObject
 import sh.lem.ccholo.objects.ItemObject
@@ -37,9 +37,9 @@ class Item3d(
     rotation = buf.readOptVec3()
     scale = buf.readFloat()
 
-    val id = ResourceLocation.tryParse(buf.readUtf())
-    item = ForgeRegistries.ITEMS.getValue(id)
-    nbt = buf.readNullable(FriendlyByteBuf::readNbt)
+    val id = Identifier.tryParse(buf.readUtf())
+    item = if (id != null) BuiltInRegistries.ITEM.getValue(id) else null
+    nbt = buf.readNbt()
     displayContext = ItemDisplayContext.valueOf(buf.readUtf())
     forceUnlit = buf.readBoolean()
 
@@ -50,10 +50,10 @@ class Item3d(
     buf.writeVec3(position)
     buf.writeOptVec3(rotation)
     buf.writeFloat(scale)
-    buf.writeUtf(ForgeRegistries.ITEMS.getKey(item).toString())
-    buf.writeNullable(nbt, FriendlyByteBuf::writeNbt)
+    buf.writeUtf(item?.let { BuiltInRegistries.ITEM.getKey(it).toString() } ?: "")
+    buf.writeNbt(nbt)
     buf.writeUtf(displayContext.name)
-    buf.writeBoolean(hasDepthTest)
     buf.writeBoolean(forceUnlit)
+    buf.writeBoolean(hasDepthTest)
   }
 }

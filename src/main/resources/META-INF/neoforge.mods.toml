@@ -1,5 +1,5 @@
 modLoader="kotlinforforge"
-loaderVersion = "[4,)" # the loader is kotlin for forge
+loaderVersion = "[6,)" # the loader is kotlin for forge
 license="MIT"
 
 [[mods]]
@@ -12,23 +12,22 @@ Creative holograms for CC: Tweaked.
 '''
 
 [[dependencies.ccholo]]
-modId="forge"
-mandatory=true
-versionRange="[${forgeVersion},48)"
+modId="neoforge"
+type="required"
+versionRange="[${neoForgeVersion},)"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.ccholo]]
 modId="minecraft"
-mandatory=true
-versionRange="[${minecraftVersion},]"
+type="required"
+versionRange="[${minecraftVersion},)"
 ordering="NONE"
 side="BOTH"
 
 [[dependencies.ccholo]]
 modId="computercraft"
-mandatory=true
-versionRange="[${ccTweakedVersion},]"
+type="required"
+versionRange="[${ccTweakedVersion},)"
 ordering="NONE"
 side="BOTH"
-

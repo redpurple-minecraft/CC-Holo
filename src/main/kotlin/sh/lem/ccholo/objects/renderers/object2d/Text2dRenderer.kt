@@ -1,16 +1,12 @@
 package sh.lem.ccholo.objects.renderers.object2d
 
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.Tesselator
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.renderer.LightTexture.FULL_BRIGHT
-import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.network.chat.Component
 import net.minecraft.util.FormattedCharSequence
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
+import net.minecraft.util.LightCoordsUtil
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
 import sh.lem.ccholo.canvas.CanvasRootClient
 import sh.lem.ccholo.objects.HorizontallyAlignable
 import sh.lem.ccholo.objects.SplitTabulatedTextLines
@@ -18,10 +14,11 @@ import sh.lem.ccholo.objects.TextObject.Companion.EMPTY_LINES
 import sh.lem.ccholo.objects.TextObject.Companion.TAB_WIDTH
 import sh.lem.ccholo.objects.object2d.Text2d
 import sh.lem.ccholo.objects.renderers.BaseObjectRenderer
+import sh.lem.ccholo.objects.renderers.CanvasRenderContext
 import kotlin.math.round
 
-@SideOnly(Side.CLIENT)
-object Text2dRenderer: BaseObjectRenderer<Text2d> {
+
+object Text2dRenderer : BaseObjectRenderer<Text2d> {
   private val mc by lazy { Minecraft.getInstance() }
   private val font by mc::font
 
@@ -31,17 +28,21 @@ object Text2dRenderer: BaseObjectRenderer<Text2d> {
   override fun draw(
     obj: Text2d,
     root: CanvasRootClient,
-    gg: GuiGraphics,
-    buf: MultiBufferSource
+    ctx: CanvasRenderContext
   ) {
-    with (obj) {
-      // If the alpha channel doesn't match a 0xFC, then the font renderer
+    with(obj) {
+      // If the alpha channel doesn't match 0xFC, then the font renderer
       // will make it opaque. We also early exit here if we're transparent.
       val alpha = colour and 0xFF
       if (alpha == 0) return
       if (alpha and 0xFC == 0) colour = colour or 0x4
       // We use 0xRRGGBBAA, but the font renderer expects 0xAARRGGBB, so we rotate the bits
-      val colour = Integer.rotateRight(colour, 8)
+      val argb = Integer.rotateRight(colour, 8)
+
+      if (needsInitialise) {
+        initialiseTextObject(obj)
+        needsInitialise = false
+      }
 
       val plaintextLines = plaintextLines
       val componentLines = componentLines
@@ -49,15 +50,11 @@ object Text2dRenderer: BaseObjectRenderer<Text2d> {
       if (plaintextLines.lines.isEmpty() && componentLines == null) return
       if (componentLines != null && componentLineWidths.size != componentLines.size) return
 
-      BaseObjectRenderer.setupFlat()
-
-      val poseStack = gg.pose()
+      val poseStack = ctx.poseStack
       poseStack.pushPose()
       poseStack.translate(position.x.toDouble(), position.y.toDouble(), 0.0)
       poseStack.scale(scale, scale, 1.0f)
 
-      val builder = Tesselator.getInstance().builder
-      val immediate = MultiBufferSource.immediate(builder)
       val pose = poseStack.last().pose()
 
       var y = 0.0f
@@ -73,8 +70,8 @@ object Text2dRenderer: BaseObjectRenderer<Text2d> {
 
           font.drawInBatch(
             line, startX, y,
-            colour, dropShadow,
-            pose, immediate, Font.DisplayMode.NORMAL, 0, FULL_BRIGHT
+            argb, dropShadow,
+            pose, ctx.bufferSource, Font.DisplayMode.SEE_THROUGH, 0, LightCoordsUtil.FULL_BRIGHT
           )
 
           y += lineHeight.toInt()
@@ -91,8 +88,8 @@ object Text2dRenderer: BaseObjectRenderer<Text2d> {
           for (part in line.parts) {
             font.drawInBatch(
               part.text, startX + part.x, y,
-              colour, dropShadow,
-              pose, immediate, Font.DisplayMode.NORMAL, 0, FULL_BRIGHT
+              argb, dropShadow,
+              pose, ctx.bufferSource, Font.DisplayMode.SEE_THROUGH, 0, LightCoordsUtil.FULL_BRIGHT
             )
           }
 
@@ -100,16 +97,13 @@ object Text2dRenderer: BaseObjectRenderer<Text2d> {
         }
       }
 
-      immediate.endBatch()
-
-      RenderSystem.enableBlend()
-
+      ctx.bufferSource.endBatch()
       poseStack.popPose()
     }
   }
 
   internal fun initialiseTextObject(obj: Text2d) {
-    with (obj) {
+    with(obj) {
       plaintextLines = splitText(plaintext)
       componentLines = component?.let {
         // Account for the scale of the text when applying the max width, so the value stays relative to the absolute
@@ -185,6 +179,6 @@ object Text2dRenderer: BaseObjectRenderer<Text2d> {
   private fun isFormatSpecial(formatChar: Char) =
     (formatChar in 'k'..'o' || formatChar >= 'K') && formatChar <= 'O' || formatChar == 'r' || formatChar == 'R'
 
-  private fun splitComponent(text: Component, maxWidth: Int): List<FormattedCharSequence>
-    = font.split(text, maxWidth)
+  private fun splitComponent(text: Component, maxWidth: Int): List<FormattedCharSequence> =
+    font.split(text, maxWidth)
 }

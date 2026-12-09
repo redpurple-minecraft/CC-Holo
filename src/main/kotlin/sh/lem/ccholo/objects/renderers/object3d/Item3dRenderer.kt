@@ -1,56 +1,46 @@
 package sh.lem.ccholo.objects.renderers.object3d
 
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.Tesselator
-import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.renderer.LightTexture.FULL_BRIGHT
-import net.minecraft.client.renderer.MultiBufferSource
-import net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
 import sh.lem.ccholo.canvas.CanvasRootClient
 import sh.lem.ccholo.objects.ItemObject
 import sh.lem.ccholo.objects.object3d.Item3d
 import sh.lem.ccholo.objects.renderers.BaseObjectRenderer
+import sh.lem.ccholo.objects.renderers.CanvasItemRenderer
+import sh.lem.ccholo.objects.renderers.CanvasRenderContext
 
-@SideOnly(Side.CLIENT)
-object Item3dRenderer: BaseObjectRenderer<Item3d> {
-  private val mc by lazy { Minecraft.getInstance() }
-  private val itemRenderer by lazy { mc.itemRenderer }
 
+object Item3dRenderer : BaseObjectRenderer<Item3d> {
   override fun draw(
     obj: Item3d,
     root: CanvasRootClient,
-    gg: GuiGraphics,
-    buf: MultiBufferSource
+    ctx: CanvasRenderContext
   ) {
-    with (obj) {
+    with(obj) {
       val item = item ?: return
       val stack = stack ?: ItemObject.tryMakeStack(item, nbt).also { stack = it }
       if (stack.isEmpty) return
 
-      val poseStack = gg.pose()
+      val poseStack = ctx.poseStack
       poseStack.pushPose()
 
-      poseStack.translate(position.x, position.y, position.z)
-      poseStack.scale(scale, scale, scale)
-      Rotatable3dRenderer.applyRotation(gg, rotation, true)
+      try {
+        poseStack.translate(position.x, position.y, position.z)
+        poseStack.scale(scale, scale, scale)
+        Rotatable3dRenderer.applyRotation(poseStack, rotation, true)
 
-      val builder = Tesselator.getInstance().builder
-      val immediate = MultiBufferSource.immediate(builder)
-
-      if (hasDepthTest) {
-        RenderSystem.enableDepthTest()
-      } else {
-        RenderSystem.disableDepthTest()
+        CanvasItemRenderer.renderItem(
+          stack = stack,
+          displayContext = displayContext,
+          poseStack = poseStack,
+          forceUnlit = forceUnlit,
+          depthTest = hasDepthTest,
+          is3d = true,
+          seed = id
+        )
+      } finally {
+        poseStack.popPose()
       }
-
-      itemRenderer.renderStatic(stack, displayContext, FULL_BRIGHT, NO_OVERLAY, poseStack, immediate, mc.level, 0)
-
-      immediate.endBatch()
-
-      poseStack.popPose()
     }
   }
 }

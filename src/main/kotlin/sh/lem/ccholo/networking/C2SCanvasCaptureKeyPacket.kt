@@ -1,11 +1,15 @@
 package sh.lem.ccholo.networking
 
-import net.minecraft.network.FriendlyByteBuf
-import net.minecraftforge.network.NetworkEvent
+import io.netty.buffer.ByteBuf
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.Identifier
+import net.minecraft.server.level.ServerPlayer
+import net.neoforged.neoforge.network.handling.IPayloadContext
 import sh.lem.ccholo.canvas.CanvasHandlerServer
 import sh.lem.ccholo.peripheral.HologramEvents.EVENT_KEY
 import sh.lem.ccholo.peripheral.HologramEvents.EVENT_KEY_UP
-import java.util.function.Supplier
 
 data class C2SCanvasCaptureKeyPacket(
   val canvasId: Int = 0,
@@ -13,28 +17,28 @@ data class C2SCanvasCaptureKeyPacket(
   val repeat: Boolean = false,
   val down: Boolean = true,
   val captureMode: Boolean = false,
-): CCHoloPacket {
-  override fun encode(buf: FriendlyByteBuf) {
-    buf.writeInt(canvasId)
-    buf.writeInt(key)
-    buf.writeBoolean(repeat)
-    buf.writeBoolean(down)
-    buf.writeBoolean(captureMode)
-  }
+) : CustomPacketPayload {
+
+  override fun type(): CustomPacketPayload.Type<C2SCanvasCaptureKeyPacket> = TYPE
 
   companion object {
-    fun decode(buf: FriendlyByteBuf) = C2SCanvasCaptureKeyPacket(
-      canvasId    = buf.readInt(),
-      key         = buf.readInt(),
-      repeat      = buf.readBoolean(),
-      down        = buf.readBoolean(),
-      captureMode = buf.readBoolean(),
+    // Replace "ccholo" with your mod ID constant if you have one
+    val TYPE = CustomPacketPayload.Type<C2SCanvasCaptureKeyPacket>(
+      Identifier.fromNamespaceAndPath("ccholo", "canvas_capture_key")
     )
 
-    fun handle(msg: C2SCanvasCaptureKeyPacket, ctx: Supplier<NetworkEvent.Context>) {
-      val c = ctx.get()
-      c.enqueueWork {
-        val player = c.sender ?: return@enqueueWork
+    val STREAM_CODEC: StreamCodec<ByteBuf, C2SCanvasCaptureKeyPacket> = StreamCodec.composite(
+      ByteBufCodecs.INT, C2SCanvasCaptureKeyPacket::canvasId,
+      ByteBufCodecs.INT, C2SCanvasCaptureKeyPacket::key,
+      ByteBufCodecs.BOOL, C2SCanvasCaptureKeyPacket::repeat,
+      ByteBufCodecs.BOOL, C2SCanvasCaptureKeyPacket::down,
+      ByteBufCodecs.BOOL, C2SCanvasCaptureKeyPacket::captureMode,
+      ::C2SCanvasCaptureKeyPacket
+    )
+
+    fun handle(msg: C2SCanvasCaptureKeyPacket, ctx: IPayloadContext) {
+      ctx.enqueueWork {
+        val player = ctx.player() as? ServerPlayer ?: return@enqueueWork
 
         val root = CanvasHandlerServer.getRootForPlayer(player)
         if (msg.down) {
@@ -43,7 +47,6 @@ data class C2SCanvasCaptureKeyPacket(
           root.queuePlayerEvent(EVENT_KEY_UP, player, msg.key, msg.captureMode)
         }
       }
-      c.packetHandled = true
     }
   }
 }

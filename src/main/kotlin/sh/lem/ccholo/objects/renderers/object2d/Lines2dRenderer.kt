@@ -1,43 +1,33 @@
 package sh.lem.ccholo.objects.renderers.object2d
 
-import com.mojang.blaze3d.vertex.BufferUploader
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.Tesselator
-import com.mojang.blaze3d.vertex.VertexFormat
-import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.renderer.MultiBufferSource
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
 import sh.lem.ccholo.canvas.CanvasRootClient
 import sh.lem.ccholo.objects.object2d.Lines2d
 import sh.lem.ccholo.objects.renderers.BaseObjectRenderer
+import sh.lem.ccholo.objects.renderers.CanvasRenderContext
+import sh.lem.ccholo.objects.renderers.CanvasRenderHelper
 
-@SideOnly(Side.CLIENT)
-object Lines2dRenderer: BaseObjectRenderer<Lines2d> {
+
+object Lines2dRenderer : BaseObjectRenderer<Lines2d> {
   override fun draw(
     obj: Lines2d,
     root: CanvasRootClient,
-    gg: GuiGraphics,
-    buf: MultiBufferSource
+    ctx: CanvasRenderContext
   ) {
-    with (obj) {
+    with(obj) {
       val tris = cachedTriangles ?: return
+      if (tris.isEmpty()) return
 
-      BaseObjectRenderer.setupFlat()
+      val pose = ctx.poseStack.last().pose()
 
-      val poseStack = gg.pose()
-      val builder = Tesselator.getInstance().builder
-      val pose = poseStack.last().pose()
-
-      builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR)
-
-      tris.forEach {
-        builder.vertex(pose, it.v0.x, it.v0.y, 0f).color(r, g, b, a).endVertex()
-        builder.vertex(pose, it.v1.x, it.v1.y, 0f).color(r, g, b, a).endVertex()
-        builder.vertex(pose, it.v2.x, it.v2.y, 0f).color(r, g, b, a).endVertex()
+      CanvasRenderHelper.drawColoredTriangles { builder ->
+        tris.forEach {
+          builder.addVertex(pose, it.v0.x, it.v0.y, 0f).setColor(r, g, b, a)
+          builder.addVertex(pose, it.v1.x, it.v1.y, 0f).setColor(r, g, b, a)
+          builder.addVertex(pose, it.v2.x, it.v2.y, 0f).setColor(r, g, b, a)
+        }
       }
-
-      BufferUploader.drawWithShader(builder.end())
     }
   }
 }

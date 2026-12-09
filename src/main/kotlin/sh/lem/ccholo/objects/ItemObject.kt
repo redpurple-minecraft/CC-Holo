@@ -7,17 +7,17 @@ import dan200.computercraft.api.lua.LuaException
 import dan200.computercraft.api.lua.LuaFunction
 import dan200.computercraft.api.lua.MethodResult
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet
-import net.minecraft.commands.CommandBuildContext
 import net.minecraft.commands.arguments.item.ItemParser
 import net.minecraft.core.HolderLookup
-import net.minecraft.core.registries.Registries
+import net.minecraft.core.component.DataComponentPatch
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.NbtOps
 import net.minecraft.util.StringRepresentable
 import net.minecraft.world.flag.FeatureFlagSet
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemDisplayContext
 import net.minecraft.world.item.ItemStack
-import net.minecraftforge.registries.ForgeRegistries
 import sh.lem.ccholo.CCHolo
 import sh.lem.ccholo.util.getItem
 
@@ -32,10 +32,10 @@ interface ItemObject {
    */
   @LuaFunction
   fun getItem() =
-    item?.let { ForgeRegistries.ITEMS.getKey(it)?.toString() } ?: throw LuaException("Invalid item")
+    item?.let { BuiltInRegistries.ITEM.getKey(it).toString() } ?: throw LuaException("Invalid item")
 
   /**
-   * function():string -- Get the NBT for this object.
+   * function():string -- Get the NBT / component data for this object.
    */
   @LuaFunction
   fun getNBT(): MethodResult = nbt?.let { nbt ->
@@ -100,15 +100,20 @@ interface ItemObject {
       input: String
     ): Pair<Item, CompoundTag?> {
       val reader = StringReader(input)
-      val ctx = CommandBuildContext.simple(registryAccess, enabledFeatures)
-      val res = ItemParser.parseForItem(ctx.holderLookup(Registries.ITEM), reader)
-      return Pair(res.item().get(), res.nbt())
+      val res = ItemParser(registryAccess).parse(reader)
+      val componentsTag = if (res.components().isEmpty) {
+        null
+      } else {
+        val ops = registryAccess.createSerializationContext(NbtOps.INSTANCE)
+        DataComponentPatch.CODEC.encodeStart(ops, res.components()).result().orElse(null) as? CompoundTag
+      }
+      return Pair(res.item().value(), componentsTag)
     }
 
     private fun convertNbtToMap(tag: Any): Map<String, Any?> = when (tag) {
       is CompoundTag -> {
         val map = mutableMapOf<String, Any?>()
-        tag.allKeys.forEach { key ->
+        tag.keySet().forEach { key ->
           map[key] = convertNbtValue(tag.get(key))
         }
         map
@@ -122,16 +127,20 @@ interface ItemObject {
       is net.minecraft.nbt.ByteArrayTag -> tag.asByteArray.toList()
       is net.minecraft.nbt.IntArrayTag -> tag.asIntArray.toList()
       is net.minecraft.nbt.LongArrayTag -> tag.asLongArray.toList()
-      is net.minecraft.nbt.NumericTag -> tag.asNumber
-      is net.minecraft.nbt.StringTag -> tag.asString
+      is net.minecraft.nbt.NumericTag -> tag.box()
+      is net.minecraft.nbt.StringTag -> tag.value()
       is net.minecraft.nbt.EndTag -> null
       else -> tag?.toString()
     }
 
     internal fun tryMakeStack(item: Item, nbt: CompoundTag?): ItemStack {
       try {
-        return ItemStack(item).also {
-          it.tag = nbt?.copy()
+        return ItemStack(item).also { stack ->
+          if (nbt != null) {
+            DataComponentPatch.CODEC.parse(NbtOps.INSTANCE, nbt).result().ifPresent { patch ->
+              stack.applyComponents(patch)
+            }
+          }
         }
       } catch (e: Exception) {
         // avoid spamming logs with rendering errors

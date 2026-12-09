@@ -8,8 +8,8 @@ import net.minecraft.world.level.ClipContext
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.EntityHitResult
 import net.minecraft.world.phys.Vec3
+import org.joml.Vector3f
 import sh.lem.ccholo.canvas.DEFAULT_RAYCAST_RANGE
-import thedarkcolour.kotlinforforge.forge.vectorutil.v3d.toVec3
 import kotlin.math.tan
 
 object RaycastUtil {
@@ -40,7 +40,7 @@ object RaycastUtil {
     val entity = mc.cameraEntity ?: return RaycastResult(null, null)
     
     // Use GameRenderer's getFov method directly (made public via access transformer)
-    val fov = mc.gameRenderer.getFov(camera, 1.0f, true)
+    val fov = camera.fov.toDouble()
     
     // Get the ray direction from screen coordinates
     val rayDir = getRayDirectionFromScreen(
@@ -52,7 +52,7 @@ object RaycastUtil {
       fov
     )
     
-    val eyePos = camera.position
+    val eyePos = camera.blockPosition().center
     val reachVec = eyePos.add(rayDir.scale(reach))
     
     // Perform block raycast
@@ -83,37 +83,30 @@ object RaycastUtil {
     screenHeight: Int,
     fov: Double
   ): Vec3 {
-    // Convert screen coordinates to NDC (Normalized Device Coordinates)
-    // NDC range: -1 to 1 for both x and y
     val ndcX = (2.0 * screenX / screenWidth) - 1.0
-    val ndcY = 1.0 - (2.0 * screenY / screenHeight) // Flip Y axis
-    
-    // Calculate the aspect ratio
-    val aspectRatio = screenWidth.toDouble() / screenHeight.toDouble()
-    
-    // Convert FOV to radians and calculate half angles
+    val ndcY = 1.0 - (2.0 * screenY / screenHeight)
+
+    val aspectRatio = screenWidth.toDouble() / screenHeight
     val fovRad = Math.toRadians(fov)
+
     val halfHeight = tan(fovRad / 2.0)
     val halfWidth = halfHeight * aspectRatio
-    
-    // Calculate the ray direction in camera space
+
     val camSpaceX = ndcX * halfWidth
     val camSpaceY = ndcY * halfHeight
-    val camSpaceZ = 1.0 // Forward direction
-    
-    // Get camera rotation vectors
-    val forward = camera.lookVector.toVec3()
-    val up = camera.upVector.toVec3()
-    val right = forward.cross(up).normalize()
-    val actualUp = right.cross(forward).normalize()
-    
-    // Transform from camera space to world space
-    val worldDir = forward.scale(camSpaceZ)
-      .add(right.scale(camSpaceX))
-      .add(actualUp.scale(camSpaceY))
+
+    // Camera vectors (JOML)
+    val forward = camera.forwardVector()
+    val up = camera.upVector()
+
+    val right = forward.cross(up, Vector3f()).normalize()
+    val actualUp = right.cross(forward, Vector3f()).normalize()
+
+    // Convert to Minecraft Vec3 and transform
+    return Vec3(forward)
+      .add(Vec3(right).scale(camSpaceX))
+      .add(Vec3(actualUp).scale(camSpaceY))
       .normalize()
-    
-    return worldDir
   }
 
   /**
@@ -133,7 +126,8 @@ object RaycastUtil {
       start,
       end,
       aabb,
-      { target -> !target.isSpectator && target.isPickable }
+      { target -> !target.isSpectator && target.isPickable },
+      0.0f
     )
   }
 }

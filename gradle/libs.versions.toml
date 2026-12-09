@@ -1,33 +1,32 @@
 [versions]
 # Java and Kotlin
-java = "17"
-kotlin = "2.0.0"
+java = "25"
+kotlin = "2.4.21"
 
-# Minecraft/Forge
-minecraft = "1.20.1"
-forge = "47.4.9"
-parchment = "2023.09.03"
+# Minecraft/NeoForge
+minecraft = "26.1.2"
+neoforge = "26.1.2.130"
 
 # Plugins
-neoforged_legacyforge = "2.0.124"
+moddev = "2.0.149"
 modrinth_minotaur = "2.+"
 
 # Libraries
-kotlinforforge = "4.11.0"
+kotlinforforge = "6.5.0"
 
 # Dependencies
-cc = "1.113.1"
+cc = "1.120.0"
 cache2k = "2.6.1.Final"
 
 [libraries]
-kotlinforforge = { module = "thedarkcolour:kotlinforforge", version.ref = "kotlinforforge" }
+kotlinforforge = { module = "thedarkcolour:kotlinforforge-neoforge", version.ref = "kotlinforforge" }
 
-cc-core = { module = "cc.tweaked:cc-tweaked-1.20.1-core", version.ref = "cc" }
-cc-api-core = { module = "cc.tweaked:cc-tweaked-1.20.1-core-api", version.ref = "cc" }
-cc-api-forge = { module = "cc.tweaked:cc-tweaked-1.20.1-forge-api", version.ref = "cc" }
-cc-runtime = { module = "cc.tweaked:cc-tweaked-1.20.1-forge", version.ref = "cc" }
+cc-core = { module = "cc.tweaked:cc-tweaked-26.1.2-core", version.ref = "cc" }
+cc-api-core = { module = "cc.tweaked:cc-tweaked-26.1.2-core-api", version.ref = "cc" }
+cc-api-forge = { module = "cc.tweaked:cc-tweaked-26.1.2-forge-api", version.ref = "cc" }
+cc-runtime = { module = "cc.tweaked:cc-tweaked-26.1.2-forge", version.ref = "cc" }
 
 [plugins]
-neoforged-legacyforge = { id = "net.neoforged.moddev.legacyforge", version.ref = "neoforged_legacyforge" }
+moddev = { id = "net.neoforged.moddev", version.ref = "moddev" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 modrinth-minotaur = { id = "com.modrinth.minotaur", version.ref = "modrinth_minotaur" }

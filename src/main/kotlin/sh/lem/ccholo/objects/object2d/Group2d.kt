@@ -86,7 +86,7 @@ interface Group2d : ObjectGroup {
     val json = args.optBoolean(5, false)
 
     val component = if (json) try {
-      Component.Serializer.fromJson(contents)
+      TextObject.componentFromJson(contents)
     } catch (e: Exception) {
       CCHolo.log.error("Invalid JSON string: $contents", e)
       throw LuaException("Invalid JSON string")

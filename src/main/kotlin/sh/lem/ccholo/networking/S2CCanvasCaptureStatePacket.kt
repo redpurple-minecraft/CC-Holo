@@ -3,12 +3,13 @@ package sh.lem.ccholo.networking
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet
 import it.unimi.dsi.fastutil.ints.IntSet
 import net.minecraft.network.FriendlyByteBuf
-import net.minecraftforge.api.distmarker.Dist
-import net.minecraftforge.fml.DistExecutor
-import net.minecraftforge.network.NetworkEvent
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.Identifier
+import net.neoforged.neoforge.network.handling.IPayloadContext
+import sh.lem.ccholo.CCHolo.MOD_ID
 import sh.lem.ccholo.canvas.CanvasHandlerClient
 import sh.lem.ccholo.networking.CCHoloPacketHandler.wrapPacketHandler
-import java.util.function.Supplier
 
 data class S2CCanvasCaptureStatePacket(
   val canvasId: Int,
@@ -17,8 +18,10 @@ data class S2CCanvasCaptureStatePacket(
   val hidingMouse: Boolean,
   val hidingText: Boolean,
   val keyCaptures: IntSet
-): CCHoloPacket {
-  override fun encode(buf: FriendlyByteBuf) {
+) : CustomPacketPayload {
+  override fun type(): CustomPacketPayload.Type<S2CCanvasCaptureStatePacket> = TYPE
+
+  private fun encode(buf: FriendlyByteBuf) {
     buf.writeInt(canvasId)
     buf.writeBoolean(capturing)
     buf.writeBoolean(capturingMouseMove)
@@ -28,7 +31,14 @@ data class S2CCanvasCaptureStatePacket(
   }
 
   companion object {
-    fun decode(buf: FriendlyByteBuf) = S2CCanvasCaptureStatePacket(
+    val TYPE = CustomPacketPayload.Type<S2CCanvasCaptureStatePacket>(
+      Identifier.fromNamespaceAndPath(MOD_ID, "canvas_capture_state")
+    )
+
+    val STREAM_CODEC: StreamCodec<FriendlyByteBuf, S2CCanvasCaptureStatePacket> =
+      StreamCodec.ofMember(S2CCanvasCaptureStatePacket::encode, ::decode)
+
+    private fun decode(buf: FriendlyByteBuf) = S2CCanvasCaptureStatePacket(
       canvasId = buf.readInt(),
       capturing = buf.readBoolean(),
       capturingMouseMove = buf.readBoolean(),
@@ -37,14 +47,12 @@ data class S2CCanvasCaptureStatePacket(
       keyCaptures = IntOpenHashSet(buf.readVarIntArray())
     )
 
-    fun handle(msg: S2CCanvasCaptureStatePacket, ctx: Supplier<NetworkEvent.Context>) = wrapPacketHandler {
-      val c = ctx.get()
-      c.enqueueWork {
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT) { Runnable {
+    fun handle(msg: S2CCanvasCaptureStatePacket, ctx: IPayloadContext) {
+      ctx.enqueueWork {
+        wrapPacketHandler {
           CanvasHandlerClient.onCanvasCaptureStatePacket(msg)
-        } }
+        }
       }
-      c.packetHandled = true
     }
   }
 }

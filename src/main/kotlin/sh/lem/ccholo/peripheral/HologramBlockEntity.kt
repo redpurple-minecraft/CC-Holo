@@ -4,7 +4,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import sh.lem.ccholo.CCHolo
-import sh.lem.ccholo.util.PeripheralProvider.Companion.CAPABILITY_PERIPHERAL
 
 class HologramBlockEntity(
   pos: BlockPos,
@@ -14,9 +13,14 @@ class HologramBlockEntity(
   pos,
   state,
 ) {
+  private var peripheral: HologramPeripheral? = null
+
+  fun getPeripheral(): HologramPeripheral? {
+    if (isRemoved) return null
+    return peripheral ?: HologramPeripheral(this).also { peripheral = it }
+  }
+
   fun onBreak() {
-    getCapability(CAPABILITY_PERIPHERAL).ifPresent { p ->
-      (p as? HologramPeripheral)?.onBreak()
-    }
+    peripheral?.onBreak()
   }
 }

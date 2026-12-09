@@ -1,114 +1,97 @@
 package sh.lem.ccholo.objects.renderers.object3d
 
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.*
-import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.renderer.MultiBufferSource
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
+import com.mojang.blaze3d.vertex.VertexConsumer
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
 import org.joml.Matrix4f
 import sh.lem.ccholo.canvas.CanvasRootClient
 import sh.lem.ccholo.objects.object3d.Box3d
 import sh.lem.ccholo.objects.renderers.BaseObjectRenderer
+import sh.lem.ccholo.objects.renderers.CanvasRenderContext
+import sh.lem.ccholo.objects.renderers.CanvasRenderHelper
 
-@SideOnly(Side.CLIENT)
-object Box3dRenderer: BaseObjectRenderer<Box3d> {
+
+object Box3dRenderer : BaseObjectRenderer<Box3d> {
   override fun draw(
     obj: Box3d,
     root: CanvasRootClient,
-    gg: GuiGraphics,
-    buf: MultiBufferSource
+    ctx: CanvasRenderContext
   ) {
-    with (obj) {
-      BaseObjectRenderer.setupFlat()
-
-      if (hasDepthTest) {
-        RenderSystem.enableDepthTest()
-      } else {
-        RenderSystem.disableDepthTest()
-      }
-
-      val poseStack = gg.pose()
-      val builder = Tesselator.getInstance().builder
-
+    with(obj) {
+      val poseStack = ctx.poseStack
       poseStack.pushPose()
-      val pose = poseStack.last().pose()
 
-      pose.translate(position.x.toFloat(), position.y.toFloat(), position.z.toFloat())
+      try {
+        poseStack.translate(position.x, position.y, position.z)
 
-      pose.translate(width.toFloat() / 2f, height.toFloat() / 2f, depth.toFloat() / 2f)
-      Rotatable3dRenderer.applyRotation(gg, rotation, true)
-      pose.translate(-width.toFloat() / 2f, -height.toFloat() / 2f, -depth.toFloat() / 2f)
+        poseStack.translate(width / 2.0, height / 2.0, depth / 2.0)
+        Rotatable3dRenderer.applyRotation(poseStack, rotation, true)
+        poseStack.translate(-width / 2.0, -height / 2.0, -depth / 2.0)
 
-      builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR)
+        val pose = poseStack.last().pose()
 
-      // Down (Y-)
-      // v0 v1 v2
-      builder.vertex(pose, 0.0, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, 0.0, depth).color(r, g, b, a).endVertex()
-      // v0 v2 v3
-      builder.vertex(pose, 0.0, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, 0.0, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, 0.0, 0.0, depth).color(r, g, b, a).endVertex()
+        CanvasRenderHelper.drawColoredTriangles(depthTest = hasDepthTest) { builder ->
+          // Down (Y-)
+          builder.addVertex(pose, 0.0, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, 0.0, depth).setColor(r, g, b, a)
 
-      // Up (Y+)
-      // v0 v1 v2
-      builder.vertex(pose, 0.0, height, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, 0.0, height, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, depth).color(r, g, b, a).endVertex()
-      // v0 v2 v3
-      builder.vertex(pose, 0.0, height, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, 0.0).color(r, g, b, a).endVertex()
+          builder.addVertex(pose, 0.0, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, 0.0, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, 0.0, 0.0, depth).setColor(r, g, b, a)
 
-      // North (Z-)
-      // v0 v1 v2
-      builder.vertex(pose, 0.0, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, 0.0, height, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, 0.0).color(r, g, b, a).endVertex()
-      // v0 v2 v3
-      builder.vertex(pose, 0.0, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, 0.0, 0.0).color(r, g, b, a).endVertex()
+          // Up (Y+)
+          builder.addVertex(pose, 0.0, height, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, 0.0, height, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, depth).setColor(r, g, b, a)
 
-      // South (Z+)
-      // v0 v1 v2
-      builder.vertex(pose, 0.0, 0.0, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, 0.0, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, depth).color(r, g, b, a).endVertex()
-      // v0 v2 v3
-      builder.vertex(pose, 0.0, 0.0, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, 0.0, height, depth).color(r, g, b, a).endVertex()
+          builder.addVertex(pose, 0.0, height, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, 0.0).setColor(r, g, b, a)
 
-      // East (X+)
-      // v0 v1 v2
-      builder.vertex(pose, width, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, depth).color(r, g, b, a).endVertex()
-      // v0 v2 v3
-      builder.vertex(pose, width, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, height, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, width, 0.0, depth).color(r, g, b, a).endVertex()
+          // North (Z-)
+          builder.addVertex(pose, 0.0, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, 0.0, height, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, 0.0).setColor(r, g, b, a)
 
-      // West (X-)
-      // v0 v1 v2
-      builder.vertex(pose, 0.0, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, 0.0, 0.0, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, 0.0, height, depth).color(r, g, b, a).endVertex()
-      // v0 v2 v3
-      builder.vertex(pose, 0.0, 0.0, 0.0).color(r, g, b, a).endVertex()
-      builder.vertex(pose, 0.0, height, depth).color(r, g, b, a).endVertex()
-      builder.vertex(pose, 0.0, height, 0.0).color(r, g, b, a).endVertex()
+          builder.addVertex(pose, 0.0, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, 0.0, 0.0).setColor(r, g, b, a)
 
-      BufferUploader.drawWithShader(builder.end())
+          // South (Z+)
+          builder.addVertex(pose, 0.0, 0.0, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, width, 0.0, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, depth).setColor(r, g, b, a)
 
-      poseStack.popPose()
+          builder.addVertex(pose, 0.0, 0.0, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, 0.0, height, depth).setColor(r, g, b, a)
+
+          // East (X+)
+          builder.addVertex(pose, width, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, depth).setColor(r, g, b, a)
+
+          builder.addVertex(pose, width, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, width, height, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, width, 0.0, depth).setColor(r, g, b, a)
+
+          // West (X-)
+          builder.addVertex(pose, 0.0, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, 0.0, 0.0, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, 0.0, height, depth).setColor(r, g, b, a)
+
+          builder.addVertex(pose, 0.0, 0.0, 0.0).setColor(r, g, b, a)
+          builder.addVertex(pose, 0.0, height, depth).setColor(r, g, b, a)
+          builder.addVertex(pose, 0.0, height, 0.0).setColor(r, g, b, a)
+        }
+      } finally {
+        poseStack.popPose()
+      }
     }
   }
 
   @Suppress("NOTHING_TO_INLINE")
-  private inline fun VertexConsumer.vertex(matrix: Matrix4f, x: Double, y: Double, z: Double) =
-    vertex(matrix, x.toFloat(), y.toFloat(), z.toFloat())
+  private inline fun VertexConsumer.addVertex(matrix: Matrix4f, x: Double, y: Double, z: Double): VertexConsumer =
+    addVertex(matrix, x.toFloat(), y.toFloat(), z.toFloat())
 }

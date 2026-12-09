@@ -1,48 +1,30 @@
 package sh.lem.ccholo.objects.renderers.object2d
 
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.BufferUploader
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.Tesselator
-import com.mojang.blaze3d.vertex.VertexFormat
-import net.minecraft.client.gui.GuiGraphics
-import net.minecraft.client.renderer.GameRenderer
-import net.minecraft.client.renderer.MultiBufferSource
-import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.fml.relauncher.SideOnly
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.api.distmarker.OnlyIn
 import sh.lem.ccholo.canvas.CanvasRootClient
 import sh.lem.ccholo.objects.object2d.Line2d
 import sh.lem.ccholo.objects.renderers.BaseObjectRenderer
+import sh.lem.ccholo.objects.renderers.CanvasRenderContext
+import sh.lem.ccholo.objects.renderers.CanvasRenderHelper
 
-@SideOnly(Side.CLIENT)
-object Line2dRenderer: BaseObjectRenderer<Line2d> {
+
+object Line2dRenderer : BaseObjectRenderer<Line2d> {
   override fun draw(
     obj: Line2d,
     root: CanvasRootClient,
-    gg: GuiGraphics,
-    buf: MultiBufferSource
+    ctx: CanvasRenderContext
   ) {
-    with (obj) {
-      BaseObjectRenderer.setupFlat()
-
-      val poseStack = gg.pose()
-      val builder = Tesselator.getInstance().builder
-      val pose = poseStack.last().pose()
-      val normal = poseStack.last().normal()
-
-      // OpenGL has some limitations on normal lines, so we instead will create a quad,
-      // and use two triangles to "build" the quad.
-      // @fatboychummy — https://github.com/ReconnectedCC/Re-Plethora/pull/7
-      RenderSystem.setShader(GameRenderer::getPositionColorShader)
-      builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR)
-
+    with(obj) {
       // Calculate thickness and the perpendicular direction to do it in.
+      // OpenGL has some limitations on normal lines, so we instead create a quad using two triangles.
+      // @fatboychummy — https://github.com/ReconnectedCC/Re-Plethora/pull/7
       val dx = end.y - start.y
       val dy = -(end.x - start.x)
       val length = kotlin.math.sqrt(dx * dx + dy * dy)
-      val thickness = scale / 2f
+      if (length == 0f) return
 
-      // Normalize and scale by thickness
+      val thickness = scale / 2f
       val offsetX = (dx / length) * thickness
       val offsetY = (dy / length) * thickness
 
@@ -56,17 +38,19 @@ object Line2dRenderer: BaseObjectRenderer<Line2d> {
       val x4 = end.x + offsetX
       val y4 = end.y + offsetY
 
-      // First Triangle: x1/y1 -> x2/y2 -> x3/y3
-      builder.vertex(pose, x1, y1, 0f).color(r, g, b, a).normal(normal, 0f, 1f, 0f).endVertex()
-      builder.vertex(pose, x2, y2, 0f).color(r, g, b, a).normal(normal, 0f, 1f, 0f).endVertex()
-      builder.vertex(pose, x3, y3, 0f).color(r, g, b, a).normal(normal, 0f, 1f, 0f).endVertex()
+      val pose = ctx.poseStack.last().pose()
 
-      // Second Triangle: x3/y3 -> x2/y2 -> x4/y4
-      builder.vertex(pose, x3, y3, 0f).color(r, g, b, a).normal(normal, 0f, 1f, 0f).endVertex()
-      builder.vertex(pose, x2, y2, 0f).color(r, g, b, a).normal(normal, 0f, 1f, 0f).endVertex()
-      builder.vertex(pose, x4, y4, 0f).color(r, g, b, a).normal(normal, 0f, 1f, 0f).endVertex()
+      CanvasRenderHelper.drawColoredTriangles { builder ->
+        // First Triangle: x1/y1 -> x2/y2 -> x3/y3
+        builder.addVertex(pose, x1, y1, 0f).setColor(r, g, b, a)
+        builder.addVertex(pose, x2, y2, 0f).setColor(r, g, b, a)
+        builder.addVertex(pose, x3, y3, 0f).setColor(r, g, b, a)
 
-      BufferUploader.drawWithShader(builder.end())
+        // Second Triangle: x3/y3 -> x2/y2 -> x4/y4
+        builder.addVertex(pose, x3, y3, 0f).setColor(r, g, b, a)
+        builder.addVertex(pose, x2, y2, 0f).setColor(r, g, b, a)
+        builder.addVertex(pose, x4, y4, 0f).setColor(r, g, b, a)
+      }
     }
   }
 }

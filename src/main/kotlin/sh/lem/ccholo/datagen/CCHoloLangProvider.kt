@@ -1,7 +1,7 @@
 package sh.lem.ccholo.datagen
 
 import net.minecraft.data.PackOutput
-import net.minecraftforge.common.data.LanguageProvider
+import net.neoforged.neoforge.common.data.LanguageProvider
 import sh.lem.ccholo.CCHolo.Blocks
 import sh.lem.ccholo.CCHolo.MOD_ID
 

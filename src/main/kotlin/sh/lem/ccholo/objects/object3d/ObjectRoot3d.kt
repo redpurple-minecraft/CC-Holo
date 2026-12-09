@@ -1,7 +1,7 @@
 package sh.lem.ccholo.objects.object3d
 
 import net.minecraft.network.FriendlyByteBuf
-import net.minecraft.resources.ResourceLocation
+import net.minecraft.resources.Identifier
 import net.minecraft.world.level.Level
 import net.minecraft.world.phys.Vec3
 import sh.lem.ccholo.canvas.CanvasRoot
@@ -20,7 +20,7 @@ class ObjectRoot3d(
   canvasRoot: CanvasRoot,
 ) : BaseObject(id, parent, ORIGIN_3D, canvasRoot), Group3d {
   internal var origin: Vec3 = Vec3.ZERO
-  internal var levelKey = ResourceLocation.tryBuild("minecraft", "overworld")
+  internal var levelKey: Identifier? = Identifier.withDefaultNamespace("overworld")
 
   override val canvasRootClient: CanvasRootClient
     get() = canvasRoot as? CanvasRootClient ?: error("Tried to access client canvas from server context")
@@ -28,7 +28,7 @@ class ObjectRoot3d(
     get() = canvasRoot as? CanvasRootServer ?: error("Tried to access server canvas from client context")
 
   fun init(level: Level, origin: Vec3) {
-    val levelKey = level.dimension().location()
+    val levelKey = level.dimension().identifier()
 
     if (origin != this.origin || levelKey != this.levelKey) {
       this.origin = origin
